@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16472d">
+<title>Evaluación de labores</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="shell">
+ <aside class="side" id="side">
+  <div class="brand"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M6 25c9 2 19-4 20-17-4 7-11 11-19 11z" fill="#f2c12e"/><path d="M6 25c2-3 6-6 12-8" stroke="#16472d" stroke-width="2" fill="none"/></svg><span>Evaluación<br>de labores</span></div>
+  <nav id="nav">
+   <a href="#evaluar"><svg viewBox="0 0 24 24"><path d="M9 3h6v3H9zM5 5h3v2h8V5h3v16H5z"/></svg>Evaluar</a>
+   <a href="#mapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/></svg>Mapa</a>
+   <a href="#historial"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>Historial</a>
+   <a href="#tablero"><svg viewBox="0 0 24 24"><path d="M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z"/></svg>Tablero</a>
+   <a href="#operarios"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9c0-4 4-6 8-6s8 2 8 6z"/></svg>Operarios</a>
+   <a href="#plantillas"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zm3 4v2h8V7zm0 4v2h8v-2zm0 4v2h5v-2z"/></svg>Labores</a>
+   <a href="#fincas"><svg viewBox="0 0 24 24"><path d="M3 21V10l9-6 9 6v11h-6v-6H9v6z"/></svg>Fincas</a>
+   <a href="#usuarios"><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/></svg>Usuarios</a>
+   <a href="#datos"><svg viewBox="0 0 24 24"><path d="M12 3l5 5h-3v6h-4V8H7zm-8 14h16v4H4z"/></svg>Respaldo</a>
+  </nav>
+  <div class="me" id="me"><b id="meName"></b><span id="meRole"></span><button class="btn sm" id="bLogout">Salir</button></div>
+  <div class="net" id="net"><span class="dot"></span><span id="netTxt">Sin internet: todo se guarda en este equipo</span></div>
+ </aside>
+
+ <main id="main">
+ <!-- EVALUAR -->
+ <section id="v-evaluar">
+  <div id="evStart">
+   <h1>Nueva evaluación</h1>
+   <p class="sub">Funciona sin internet. Al iniciar se registra el punto GPS de inicio y el recorrido hasta que finalice. <button class="btn sm" id="bLogout2">Cerrar sesión</button></p>
+   <div class="card grid g3">
+    <label>Finca<select id="fFinca"></select></label>
+    <label>Lote<select id="fLote"></select></label>
+    <label>Labor<select id="fTpl"></select></label>
+    <label>Operario evaluado<input id="fOp" list="opList" autocomplete="off" placeholder="Código o nombre"><datalist id="opList"></datalist></label>
+    <label>Evaluador<input id="fEvr" readonly title="Es el usuario que inició sesión"></label>
+    <label>Fecha<input id="fFecha" type="date"></label>
+   </div>
+   <p class="gpsline" id="gpsHint">Buscando señal GPS…</p>
+   <button class="btn pri big" id="bStart">Iniciar evaluación</button>
+  </div>
+
+  <div id="evRun" class="hide">
+   <div class="runhead">
+    <div><h1 id="rTitle"></h1><p class="sub" id="rSub"></p></div>
+    <div class="trk"><span class="rec"></span><span id="rTrk">Recorrido: 0 m · 0 puntos</span></div>
+   </div>
+   <div class="evgrid">
+    <div>
+     <div id="crits"></div>
+     <div class="card">
+      <h3>Fotos</h3>
+      <div class="row"><button class="btn pri" id="bCam">Tomar fotos</button><span class="mini" id="fotoCount">0 fotos</span></div>
+      <div class="thumbs" id="thumbs"></div>
+     </div>
+     <div class="card">
+      <label>Observaciones<textarea id="fObs" placeholder="Hallazgos en campo"></textarea></label>
+      <label>Acción correctiva<textarea id="fAcc" placeholder="Qué se corrige, quién y para cuándo"></textarea></label>
+     </div>
+     <div class="minimap card"><h3>Recorrido en vivo</h3><div class="mapbox small" id="miniMap"></div></div>
+     <div class="row endrow"><button class="btn pri big" id="bEnd">Finalizar evaluación</button><button class="btn" id="bCancel">Descartar</button></div>
+    </div>
+    <aside class="card score" id="score">
+     <div class="dial"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="trackc"/><circle id="arc" cx="50" cy="50" r="42" class="arc" stroke-dasharray="0 264" transform="rotate(-90 50 50)"/></svg><b id="nota">–</b></div>
+     <div id="chip" class="chip none">Sin calificar</div>
+     <div class="mini hide-m" id="scoreInfo"></div>
+    </aside>
+   </div>
+  </div>
+ </section>
+
+ <!-- MAPA -->
+ <section id="v-mapa" class="hide">
+  <div class="row between"><h1>Mapa de la hacienda</h1><div class="row"><select id="mFinca"></select><input type="date" id="mFecha"><button class="btn" id="bLoc">Mi ubicación</button></div></div>
+  <div class="mapwrap">
+   <div class="mapbox" id="bigMap"></div>
+   <div class="maplist card" id="mList"></div>
+  </div>
+  <p class="mini">Verde: inicio de la evaluación. Rojo: fin. La línea es el recorrido del evaluador. Los lotes se colorean con la última nota de la semana.</p>
+ </section>
+
+ <!-- HISTORIAL -->
+ <section id="v-historial" class="hide">
+  <h1>Historial</h1>
+  <div class="card grid g4">
+   <label>Finca<select id="hFinca"></select></label>
+   <label>Labor<select id="hTpl"></select></label>
+   <label>Desde<input type="date" id="hDesde"></label>
+   <label>Buscar<input id="hBus" placeholder="Operario, lote, evaluador"></label>
+  </div>
+  <div class="row" style="margin:12px 0"><button class="btn" id="bCsv">Descargar Excel (CSV)</button><span class="mini" id="hCount"></span></div>
+  <div class="scroll"><table class="stack" id="tHist"></table></div>
+ </section>
+
+ <!-- TABLERO -->
+ <section id="v-tablero" class="hide">
+  <div class="row between"><div><h1 id="tTitle">Tablero</h1><p class="sub" id="tSub"></p></div><div class="row"><select id="tFinca"></select><select id="tSem"></select></div></div>
+  <p class="mini hide" id="sampleNote">Datos de ejemplo: desaparecen cuando guarde la primera evaluación real.</p>
+  <div class="grid g5" id="bandKpis"></div>
+  <div class="grid g2" style="margin-top:14px">
+   <div class="card"><h3>Nota por labor</h3><div id="barsLab" class="bars"></div></div>
+   <div class="card"><h3>Criterios más bajos</h3><div id="barsCrit" class="bars"></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+   <div class="card"><h3>Operarios a reforzar (4 semanas)</h3><div class="scroll"><table class="stack" id="tOps"></table></div></div>
+   <div class="card"><h3>Evaluadores</h3><div class="scroll"><table class="stack" id="tEvr"></table></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Lote × semana</h3><div class="scroll"><table class="heat" id="tHeat"></table></div></div>
+ </section>
+
+ <!-- PLANTILLAS -->
+ <section id="v-plantillas" class="hide">
+  <div class="row between"><div><h1>Labores y rangos</h1><p class="sub">Cada labor tiene sus criterios. Una labor nueva aparece al instante en Nueva evaluación.</p></div><div class="row"><select id="dupFrom" aria-label="Copiar criterios de"></select><button class="btn pri" id="bNewTpl">Nueva labor</button></div></div>
+  <div class="card"><h3>Rangos de calificación</h3><div id="bandsEd" class="grid g4"></div>
+   <label class="chk"><input type="checkbox" id="zeroCrit"> Aplicar también la regla de cero a cada criterio (si un criterio queda bajo el mínimo vale 0)</label></div>
+  <div id="tpls"></div>
+  <div class="row"><button class="btn pri" id="bSaveTpl">Guardar plantillas</button><button class="btn" id="bResetTpl">Restaurar plantillas base</button></div>
+ </section>
+
+ <!-- FINCAS -->
+ <section id="v-fincas" class="hide">
+  <h1>Fincas y lotes</h1>
+  <div class="grid g2">
+   <div class="card"><label>Finca<select id="dFinca"></select></label>
+    <label>Lotes (uno por línea)<textarea id="dLotes" rows="10"></textarea></label>
+    <div class="row"><button class="btn pri" id="bLotes">Guardar lotes</button><input id="dNewF" placeholder="Nueva finca"><button class="btn" id="bNewF">Agregar</button></div>
+    <h3 style="margin-top:18px">Mapa de lotes</h3>
+    <p class="mini" id="geoInfo"></p>
+    <label class="btn file">Cargar mapa (GeoJSON o KML)<input type="file" id="geoFile" accept=".geojson,.json,.kml,application/json,application/vnd.google-earth.kml+xml"></label>
+   </div>
+   <div class="card"><h3>Mapa</h3><div class="mapbox small" id="fMap"></div></div>
+  </div>
+ </section>
+
+ <!-- OPERARIOS -->
+ <section id="v-operarios" class="hide">
+  <div class="row between"><div><h1>Operarios</h1><p class="sub" id="oSub"></p></div><button class="btn pri" id="bNewOp">Nuevo operario</button></div>
+  <div class="card grid g4">
+   <label>Buscar<input id="oBus" placeholder="Nombre, apellido, código o cédula"></label>
+   <label>Finca<select id="oFinca"></select></label>
+   <label>Estado<select id="oEst"><option value="1">Activos</option><option value="0">Inactivos</option><option value="">Todos</option></select></label>
+  </div>
+  <div class="scroll"><table class="stack" id="tOps2"></table></div>
+  <details class="card" style="margin-top:14px"><summary><b>Agregar varios a la vez</b></summary><p class="mini">Pegue desde Excel: código, nombres, apellidos, cédula (una persona por línea, separados por tabulación o punto y coma). Se asignan a la finca elegida arriba.</p><textarea id="oBulk" rows="6"></textarea><button class="btn" id="bBulk">Agregar</button></details>
+ </section>
+
+ <!-- USUARIOS -->
+ <section id="v-usuarios" class="hide">
+  <div class="row between"><div><h1>Usuarios y permisos</h1><p class="sub">Solo los superusuarios crean usuarios y dan permisos. Un superusuario tiene acceso a todo.</p></div><div class="row"><button class="btn" id="bNewEvr">Nuevo evaluador</button><button class="btn pri" id="bNewUser">Nuevo usuario</button></div></div>
+  <div class="scroll"><table class="stack" id="tUsers"></table></div>
+  <p class="mini">Los usuarios y permisos viven en cada teléfono. Después de crear o cambiar usuarios, exporte la configuración en Respaldo e impórtela en los teléfonos de los evaluadores.</p>
+ </section>
+
+ <!-- RESPALDO -->
+ <section id="v-datos" class="hide">
+  <h1>Respaldo y envío a oficina</h1>
+  <p class="sub">En campo todo queda guardado en el teléfono. Cuando tenga señal o llegue a la oficina, exporte el paquete y súbalo en el equipo de la oficina con Importar.</p>
+  <div class="grid g3">
+   <div class="card"><h3>Exportar</h3><p class="mini" id="expInfo"></p><div class="col"><button class="btn pri" id="bExpAll">Paquete completo (con fotos y recorridos)</button><button class="btn" id="bExpNew">Solo lo no exportado</button><button class="btn" id="bExpGeo">Recorridos para Google Earth (GeoJSON)</button></div></div>
+   <div class="card"><h3>Importar</h3><p class="mini">Junta paquetes de varios evaluadores, o carga la configuración (usuarios, operarios, labores, fincas y mapas). Las evaluaciones repetidas no se duplican.</p><label class="btn file">Elegir archivo<input type="file" id="impFile" accept=".json" multiple></label></div>
+   <div class="card" id="cfgCard"><h3>Configuración para los teléfonos</h3><p class="mini">Exporta usuarios, permisos, operarios, labores, fincas y mapas. Impórtela en cada teléfono para que todos trabajen con lo mismo.</p><button class="btn pri" id="bExpCfg">Exportar configuración</button></div>
+   <div class="card"><h3>Este equipo</h3><p class="mini" id="storeInfo"></p><button class="btn" id="bPersist">Proteger datos del borrado automático</button></div>
+  </div>
+ </section>
+ </main>
+</div>
+
+<div class="cam hide" id="cam">
+ <video id="video" playsinline autoplay muted></video>
+ <div class="camtop"><span id="camInfo"></span><button class="btn" id="bCamClose">Listo</button></div>
+ <div class="cambar"><div class="camthumbs" id="camThumbs"></div><button class="shutter" id="bShot" aria-label="Tomar foto"></button><button class="btn" id="bFlip">Cambiar cámara</button></div>
+ <div class="flash" id="flash"></div>
+</div>
+<input type="file" id="camFallback" accept="image/*" capture="environment" class="hide">
+<div class="login" id="login">
+ <form class="lcard" id="loginForm" autocomplete="on">
+  <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true"><path d="M6 25c9 2 19-4 20-17-4 7-11 11-19 11z" fill="#f2c12e"/><path d="M6 25c2-3 6-6 12-8" stroke="#16472d" stroke-width="2" fill="none"/></svg>
+  <h1 id="lTitle">Iniciar sesión</h1>
+  <p class="sub" id="lSub">Funciona sin internet una vez instalada.</p>
+  <label id="lNameW" class="hide">Nombre completo<input id="lName" autocomplete="name"></label>
+  <label>Usuario<input id="lUser" autocomplete="username" autocapitalize="none" required></label>
+  <label>Contraseña<input id="lPass" type="password" autocomplete="current-password" required></label>
+  <label id="lPass2W" class="hide">Repita la contraseña<input id="lPass2" type="password" autocomplete="new-password"></label>
+  <p class="lerr" id="lErr"></p>
+  <button class="btn pri big" id="lBtn">Entrar</button>
+  <label class="btn file" id="lImp">Importar configuración<input type="file" id="lImpFile" accept=".json"></label>
+ </form>
+</div>
+<dialog id="udlg"><form id="uForm" method="dialog"></form></dialog>
+<dialog id="odlg"><form id="oForm" method="dialog"></form></dialog>
+<dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
