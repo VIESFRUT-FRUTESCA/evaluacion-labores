@@ -7,7 +7,8 @@
 <title>Evaluación de labores</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Evaluaciones">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -20,14 +21,17 @@
    <a href="#mapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/></svg>Mapa</a>
    <a href="#historial"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>Historial</a>
    <a href="#tablero"><svg viewBox="0 0 24 24"><path d="M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z"/></svg>Tablero</a>
+   <a href="#reporte"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1v5h5M9 12h8v2H9zm0 4h8v2H9z"/></svg>Reporte</a>
    <a href="#operarios"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9c0-4 4-6 8-6s8 2 8 6z"/></svg>Operarios</a>
    <a href="#plantillas"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zm3 4v2h8V7zm0 4v2h8v-2zm0 4v2h5v-2z"/></svg>Labores</a>
    <a href="#fincas"><svg viewBox="0 0 24 24"><path d="M3 21V10l9-6 9 6v11h-6v-6H9v6z"/></svg>Fincas</a>
    <a href="#usuarios"><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/></svg>Usuarios</a>
    <a href="#datos"><svg viewBox="0 0 24 24"><path d="M12 3l5 5h-3v6h-4V8H7zm-8 14h16v4H4z"/></svg>Respaldo</a>
   </nav>
+  <button class="btn sm bInstall hide" type="button">Instalar en el teléfono</button>
   <div class="me" id="me"><b id="meName"></b><span id="meRole"></span><button class="btn sm" id="bLogout">Salir</button></div>
   <div class="net" id="net"><span class="dot"></span><span id="netTxt">Sin internet: todo se guarda en este equipo</span></div>
+  <div class="net" id="syncSide"><span class="dot"></span><span class="syncTxt">Dropbox sin conectar</span></div>
  </aside>
 
  <main id="main">
@@ -45,7 +49,8 @@
     <label>Fecha<input id="fFecha" type="date"></label>
    </div>
    <p class="gpsline" id="gpsHint">Buscando señal GPS…</p>
-   <button class="btn pri big" id="bStart">Iniciar evaluación</button>
+   <p class="gpsline syncTxt" id="syncHint"></p>
+   <div class="row"><button class="btn pri big" id="bStart">Iniciar evaluación</button><button class="btn bInstall hide" type="button">Instalar en el teléfono (Android / iPhone)</button></div>
   </div>
 
   <div id="evRun" class="hide">
@@ -53,6 +58,7 @@
     <div><h1 id="rTitle"></h1><p class="sub" id="rSub"></p></div>
     <div class="trk"><span class="rec"></span><span id="rTrk">Recorrido: 0 m · 0 puntos</span></div>
    </div>
+   <p class="gpswarn hide" id="gpsWarn"></p>
    <div class="evgrid">
     <div>
      <div id="crits"></div>
@@ -84,7 +90,7 @@
    <div class="mapbox" id="bigMap"></div>
    <div class="maplist card" id="mList"></div>
   </div>
-  <p class="mini">Verde: inicio de la evaluación. Rojo: fin. La línea es el recorrido del evaluador. Los lotes se colorean con la última nota de la semana.</p>
+  <p class="mini">Verde: inicio de la evaluación. Rojo: fin. La línea es el recorrido del evaluador. Los cuadros amarillos son las fotos: tóquelos para verlas. Los lotes se colorean con la última nota de la semana. Con internet se ven también las evaluaciones de los demás teléfonos (desde Dropbox).</p>
  </section>
 
  <!-- HISTORIAL -->
@@ -114,6 +120,37 @@
    <div class="card"><h3>Evaluadores</h3><div class="scroll"><table class="stack" id="tEvr"></table></div></div>
   </div>
   <div class="card" style="margin-top:14px"><h3>Lote × semana</h3><div class="scroll"><table class="heat" id="tHeat"></table></div></div>
+ </section>
+
+ <!-- REPORTE -->
+ <section id="v-reporte" class="hide">
+  <div class="row between"><div><h1>Reporte de evaluaciones</h1><p class="sub" id="rpSub"></p></div><div class="row noprint"><button class="btn pri" id="bPrintRep">Imprimir reporte</button><button class="btn" id="bPrintDet">Imprimir evaluaciones con fotos</button></div></div>
+  <div class="card grid g7 noprint" id="rpFil">
+   <label>Año<select id="ry"></select></label><label>Mes<select id="rm"></select></label><label>Trimestre<select id="rw"></select></label><label>Fecha<select id="rd"></select></label><label>Finca<select id="rf"></select></label><label>Evaluador<select id="ra"></select></label><label>Labor<select id="rl"></select></label>
+   <div class="row" style="align-self:end"><button class="btn" id="rClear">Limpiar</button></div>
+  </div>
+  <p class="mini printonly" id="rpFilTxt"></p>
+  <div class="legend" id="rpLeg"></div>
+  <nav class="rtabs noprint" id="rTabs"><button data-r="resumen" class="on">Resumen</button><button data-r="lotes">Lotes <span id="rcL"></span></button><button data-r="trab">Trabajadores <span id="rcT"></span></button><button data-r="crit">Labores y criterios <span id="rcC"></span></button><button data-r="lista">Evaluaciones <span id="rcE"></span></button></nav>
+  <div class="rv on" id="r-resumen">
+   <div class="grid g3x">
+    <div class="card kpibig"><div class="mini">Puntaje promedio (de 100)</div><div class="kv" id="rpKv">—</div><div class="mini" id="rpKd"></div><div id="rpGauge"></div></div>
+    <div class="card"><h3>¿Cómo está el trabajo?</h3><p class="mini">Cada evaluación clasificada por su calificación.</p><div class="dist" id="rpDist"></div><div class="grid g5" id="rpBands" style="margin-top:10px"></div><div class="tiles" id="rpTiles"></div></div>
+   </div>
+   <div class="grid g2">
+    <div class="card"><h3>Puntaje por finca</h3><div id="rpFin" class="bars"></div></div>
+    <div class="card"><h3>Calificación por labor</h3><p class="mini">Las líneas marcan 75, 80 y 90.</p><div id="rpLab" class="bars refl"></div></div>
+   </div>
+   <div class="card"><h3>Lo que más falla</h3><p class="mini">Criterios bajo el mínimo, como % de las veces que se evaluaron.</p><div id="rpFail" class="bars"></div></div>
+   <h2 class="h2">Rating individual por labor</h2>
+   <div class="rates" id="rpRates"></div>
+   <div class="card"><h3>Hallazgos que requieren atención</h3><p class="mini">Evaluaciones bajo 90, de la peor a la mejor. Toque una para ver el detalle y las fotos.</p><div id="rpFind"></div></div>
+  </div>
+  <div class="rv" id="r-lotes"><h2 class="h2 printonly">Estado por lote</h2><div class="lotes" id="rpLotes"></div></div>
+  <div class="rv" id="r-trab"><h2 class="h2 printonly">Trabajadores evaluados</h2><div class="scroll"><table class="stack" id="rpTrab"></table></div></div>
+  <div class="rv" id="r-crit"><h2 class="h2 printonly">Labores y criterios</h2><div id="rpCrit"></div></div>
+  <div class="rv" id="r-lista"><h2 class="h2 printonly">Evaluaciones realizadas</h2><div class="scroll"><table class="stack" id="rpList"></table></div></div>
+  <div class="firmas printonly"><div><span></span>Evaluador responsable</div><div><span></span>Jefe de finca</div><div><span></span>Gerencia</div></div>
  </section>
 
  <!-- PLANTILLAS -->
@@ -167,6 +204,9 @@
    <div class="card"><h3>Exportar</h3><p class="mini" id="expInfo"></p><div class="col"><button class="btn pri" id="bExpAll">Paquete completo (con fotos y recorridos)</button><button class="btn" id="bExpNew">Solo lo no exportado</button><button class="btn" id="bExpGeo">Recorridos para Google Earth (GeoJSON)</button></div></div>
    <div class="card"><h3>Importar</h3><p class="mini">Junta paquetes de varios evaluadores, o carga la configuración (usuarios, operarios, labores, fincas y mapas). Las evaluaciones repetidas no se duplican.</p><label class="btn file">Elegir archivo<input type="file" id="impFile" accept=".json" multiple></label></div>
    <div class="card" id="cfgCard"><h3>Configuración para los teléfonos</h3><p class="mini">Exporta usuarios, permisos, operarios, labores, fincas y mapas. Impórtela en cada teléfono para que todos trabajen con lo mismo.</p><button class="btn pri" id="bExpCfg">Exportar configuración</button></div>
+   <div class="card" id="dbxCard"><h3>Dropbox (nube)</h3><p class="mini" id="dbxInfo"></p>
+    <div id="dbxSetup"><label>Clave de la app de Dropbox (App key)<input id="dbxKey" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
+    <div class="row" style="margin-top:8px"><button class="btn pri" id="bDbx">Conectar Dropbox</button><button class="btn" id="bSync">Sincronizar ahora</button><button class="btn hide" id="bDbxOff">Desconectar</button></div></div>
    <div class="card"><h3>Este equipo</h3><p class="mini" id="storeInfo"></p><button class="btn" id="bPersist">Proteger datos del borrado automático</button></div>
   </div>
  </section>
@@ -192,11 +232,19 @@
   <p class="lerr" id="lErr"></p>
   <button class="btn pri big" id="lBtn">Entrar</button>
   <label class="btn file" id="lImp">Importar configuración<input type="file" id="lImpFile" accept=".json"></label>
+  <button class="btn bInstall hide" type="button">Instalar en el teléfono (Android / iPhone)</button>
  </form>
 </div>
 <dialog id="udlg"><form id="uForm" method="dialog"></form></dialog>
 <dialog id="odlg"><form id="oForm" method="dialog"></form></dialog>
-<dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
+<dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn" id="dlgPrint">Imprimir</button><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
+<dialog id="phdlg" class="phdlg"><img id="phImg" alt="Foto de la evaluación"><p class="mini" id="phTxt"></p><div class="row end"><button class="btn" id="phClose">Cerrar</button></div></dialog>
+<dialog id="instdlg"><h3>Instalar la app en el teléfono</h3>
+ <p><b>Android (Chrome):</b> abra esta página en Chrome, toque el menú <b>⋮</b> y elija <b>Instalar app</b> o <b>Agregar a pantalla principal</b>.</p>
+ <p><b>iPhone (Safari):</b> abra esta página en Safari, toque <b>Compartir</b> (el cuadrado con la flecha) y elija <b>Agregar a pantalla de inicio</b>.</p>
+ <p class="mini">Después ábrala desde el ícono, con internet, una vez: desde ahí abre y trabaja sin señal (evaluaciones, fotos, mapa y recorrido).</p>
+ <div class="row end"><button class="btn pri" id="instClose">Entendido</button></div></dialog>
+<div id="printArea"></div>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
 </body>

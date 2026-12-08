@@ -55,8 +55,8 @@ let cfg={fincas:FINCAS0,tpls:TPL0,ops:[],users:[],bands:BANDS0,zeroCrit:false,ge
 let evals=[];let draft=null;let me=null;
 
 /* ================= usuarios y permisos ================= */
-const PERMS=[['evaluar','Hacer evaluaciones'],['mapa','Ver mapa de recorridos'],['historial','Ver historial'],['tablero','Ver tablero'],['labores','Crear y editar labores'],['operarios','Crear y editar operarios'],['fincas','Editar fincas y mapas'],['respaldo','Exportar e importar datos']];
-const VIEW_PERM={evaluar:'evaluar',mapa:'mapa',historial:'historial',tablero:'tablero',plantillas:'labores',operarios:'operarios',fincas:'fincas',usuarios:'__super',datos:'respaldo'};
+const PERMS=[['evaluar','Hacer evaluaciones'],['mapa','Ver mapa de recorridos'],['historial','Ver historial'],['tablero','Ver tablero'],['reporte','Ver reporte e imprimir'],['labores','Crear y editar labores'],['operarios','Crear y editar operarios'],['fincas','Editar fincas y mapas'],['respaldo','Exportar e importar datos']];
+const VIEW_PERM={evaluar:'evaluar',mapa:'mapa',historial:'historial',tablero:'tablero',reporte:'reporte',plantillas:'labores',operarios:'operarios',fincas:'fincas',usuarios:'__super',datos:'respaldo'};
 const can=p=>!!me&&me.act!==false&&(me.super||(p!=='__super'&&me.perms&&me.perms[p]));
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 async function hashPass(pass,salt){salt=salt||hex(crypto.getRandomValues(new Uint8Array(16)));const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:120000},k,256);return{salt,hash:hex(bits)}}
@@ -88,7 +88,7 @@ const netUp=()=>{const on=navigator.onLine;$('#net').classList.toggle('on',on);$
 addEventListener('online',netUp);addEventListener('offline',netUp);
 const gps={fix:null,watch:null,subs:new Set()};
 function gpsOn(){if(gps.watch!=null||!navigator.geolocation){if(!navigator.geolocation)$('#gpsHint').textContent='Este navegador no da ubicación GPS.';return}
- gps.watch=navigator.geolocation.watchPosition(p=>{gps.fix={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,t:p.timestamp};gps.subs.forEach(f=>f(gps.fix))},e=>{$('#gpsHint').textContent=e.code===1?'Permiso de ubicación negado: actívelo para registrar el recorrido.':'Sin señal GPS todavía…'},{enableHighAccuracy:true,maximumAge:5000,timeout:30000})}
+ gps.watch=navigator.geolocation.watchPosition(p=>{gps.err=null;gps.fix={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,t:p.timestamp};gps.subs.forEach(f=>f(gps.fix))},e=>{gps.err=e.code;$('#gpsHint').textContent=e.code===1?'Permiso de ubicación negado: actívelo para registrar el recorrido.':'Sin señal GPS todavía…';gpsWarn()},{enableHighAccuracy:true,maximumAge:5000,timeout:30000})}
 gps.subs.add(f=>{const lot=lotAt(f,$('#fFinca').value);$('#gpsHint').textContent=`GPS listo · precisión ${Math.round(f.acc)} m`+(lot?` · usted está en ${lot}`:'');
  if(lot&&!draft&&$('#fLote').dataset.auto!=='no'&&[...$('#fLote').options].some(o=>o.value===lot))$('#fLote').value=lot});
 let wake=null;const keepAwake=async on=>{try{if(on&&'wakeLock' in navigator){wake=await navigator.wakeLock.request('screen')}else if(wake){await wake.release();wake=null}}catch(e){}};
@@ -124,20 +124,21 @@ function MapView(el){const NS='http://www.w3.org/2000/svg';const svg=document.cr
    if(n&&x1-x0>22)g+=`<text x="${(cx/n).toFixed(1)}" y="${(cy/n).toFixed(1)}" text-anchor="middle">${esc(f.properties.sioma_label||nm.replace(/^.*?\b(L\d+V?)$/,'$1'))}</text>`}}
   data.tracks.forEach(t=>{if(!t.pts.length)return;const pts=t.pts.map(p=>S(p[1],p[0]));g+=`<polyline points="${pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="none" stroke="${t.color||'#2563eb'}" stroke-width="${t.sel?4:2.5}" stroke-linejoin="round" stroke-linecap="round" opacity="${t.sel===false?.35:1}"/>`;
    const a=pts[0],b=pts[pts.length-1];g+=`<circle cx="${a[0]}" cy="${a[1]}" r="8" fill="#16a34a" stroke="#fff" stroke-width="2.5"><title>Inicio</title></circle>`;if(t.done!==false)g+=`<circle cx="${b[0]}" cy="${b[1]}" r="8" fill="#dc2626" stroke="#fff" stroke-width="2.5"><title>Fin</title></circle>`});
-  data.pins.forEach(p=>{const q=S(p.lng,p.lat);g+=`<rect x="${q[0]-6}" y="${q[1]-6}" width="12" height="12" rx="3" fill="#f2c12e" stroke="#1f2937" stroke-width="1.5"><title>Foto</title></rect>`});
+  data.pins.forEach((p,i)=>{if(p.lat==null)return;const q=S(p.lng,p.lat);g+=`<rect data-pin="${i}" x="${q[0]-8}" y="${q[1]-8}" width="16" height="16" rx="4" fill="#f2c12e" stroke="#1f2937" stroke-width="1.5" style="cursor:pointer"><title>${esc(p.tip||'Foto')}</title></rect>`});
   if(data.me){const q=S(data.me.lng,data.me.lat);g+=`<circle cx="${q[0]}" cy="${q[1]}" r="${Math.max(9,data.me.acc*v.k)}" fill="#2563eb" opacity=".15"/><circle cx="${q[0]}" cy="${q[1]}" r="7" fill="#2563eb" stroke="#fff" stroke-width="3"/>`}
   svg.innerHTML=g}
  const zoomAt=(f,px,py)=>{const W=el.clientWidth,H=el.clientHeight;const wx=(px-W/2)/v.k+v.x,wy=(py-H/2)/v.k+v.y;v.k*=f;v.x=wx-(px-W/2)/v.k;v.y=wy-(py-H/2)/v.k;draw()};
  const [zi,zo,zf]=z.querySelectorAll('button');zi.onclick=()=>zoomAt(1.5,el.clientWidth/2,el.clientHeight/2);zo.onclick=()=>zoomAt(1/1.5,el.clientWidth/2,el.clientHeight/2);zf.onclick=fit;
  el.addEventListener('wheel',e=>{e.preventDefault();const r=el.getBoundingClientRect();zoomAt(e.deltaY<0?1.2:1/1.2,e.clientX-r.left,e.clientY-r.top)},{passive:false});
- const ptr=new Map();let last=null;
- svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);last=null});
+ const ptr=new Map();let last=null,down=null;
+ svg.addEventListener('pointerdown',e=>{const pin=e.target.closest&&e.target.closest('[data-pin]');down={pin:pin?+pin.dataset.pin:null,x:e.clientX,y:e.clientY};svg.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);last=null});
+ svg.addEventListener('pointerup',e=>{if(down&&down.pin!=null&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<8&&api.onPin)api.onPin(data.pins[down.pin]);down=null});
  svg.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const prev=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
   if(ptr.size===1){v.x-=(e.clientX-prev[0])/v.k;v.y-=(e.clientY-prev[1])/v.k;draw()}
   else if(ptr.size===2){const [a,b]=[...ptr.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(last){const r=el.getBoundingClientRect();zoomAt(d/last,(a[0]+b[0])/2-r.left,(a[1]+b[1])/2-r.top)}last=d}});
  const up=e=>{ptr.delete(e.pointerId);last=null};svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
  const ro=new ResizeObserver(()=>{if(!fitB)fit();else draw()});ro.observe(el);
- return{set(d,refit){Object.assign(data,d);const b=bounds();if(b){const c=data.fc?data.fc.features[0]:null;const r=c?ringsOf(c.geometry)[0]:null;lat0=r?r[0][0][1]:data.tracks[0]&&data.tracks[0].pts[0]?data.tracks[0].pts[0][0]:data.me?data.me.lat:0}if(refit||!fitB)fit();else draw()},center(f){const [x,y]=P(f.lng,f.lat);v.x=x;v.y=y;if(v.k<0.5)v.k=1.5;draw()},fit,draw}}
+ const api={onPin:openPhoto,set(d,refit){Object.assign(data,d);const b=bounds();if(b){const c=data.fc?data.fc.features[0]:null;const r=c?ringsOf(c.geometry)[0]:null;lat0=r?r[0][0][1]:data.tracks[0]&&data.tracks[0].pts[0]?data.tracks[0].pts[0][0]:data.me?data.me.lat:0}if(refit||!fitB)fit();else draw()},center(f){const [x,y]=P(f.lng,f.lat);v.x=x;v.y=y;if(v.k<0.5)v.k=1.5;draw()},fit,draw};return api}
 
 /* ================= arranque de datos ================= */
 async function load(){const c=await DB.get('kv','cfg');if(c)cfg=Object.assign(cfg,c);if(!cfg.bands||!cfg.bands.length)cfg.bands=deep(BANDS0);if(!cfg.users)cfg.users=[];
@@ -147,7 +148,7 @@ async function loadMaps(){try{const r=await fetch('lotes/fincas.json');if(!r.ok)
  const nat=(a,b)=>a.localeCompare(b,'es',{numeric:true});
  for(const [f,fc] of Object.entries(j.fincas)){cfg.geo[f]=fc;const names=fc.features.map(x=>x.properties.name);cfg.fincas[f]=[...new Set(names.concat(cfg.fincas[f]||[]))].sort(nat)}
  cfg.geoVer=j.version;await saveCfg()}catch(e){}}
-const saveCfg=()=>DB.put('kv',cfg,'cfg');
+const saveCfg=async()=>{await DB.put('kv',cfg,'cfg');if(typeof syncSoon==='function'&&!DBX.busy)syncSoon(8000)};
 const fillSel=(el,arr,all)=>{const v=el.value;el.innerHTML=(all?`<option value="">${esc(all)}</option>`:'')+arr.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('');if([...el.options].some(o=>o.value===v))el.value=v};
 const myFincas=()=>{const all=Object.keys(cfg.fincas);return me&&!me.super&&me.fincas&&me.fincas.length?all.filter(f=>me.fincas.includes(f)):all};
 function fillAll(){const fl=Object.keys(cfg.fincas).map(f=>[f,f]);const mf=myFincas().map(f=>[f,f]);fillSel($('#fFinca'),mf);fillSel($('#mFinca'),mf);fillSel($('#dFinca'),fl);fillSel($('#tFinca'),mf,'Todas las fincas');fillSel($('#hFinca'),mf,'Todas');fillSel($('#oFinca'),fl,'Todas');
@@ -167,8 +168,12 @@ $('#bStart').onclick=async()=>{if(!can('evaluar')){toast('Su usuario no tiene pe
  if(!cfg.ops.some(o=>opLabel(o)===op)&&can('operarios')){const ok=$('#bStart').dataset.sure;if(!ok){$('#bStart').dataset.sure=1;toast('Ese operario no está en la lista. Pulse otra vez para continuar igual.');return}}delete $('#bStart').dataset.sure;
  const t=tplOf($('#fTpl').value);const f=gps.fix&&Date.now()-gps.fix.t<60000?gps.fix:null;
  draft={id:uid(),fecha:$('#fFecha').value||today(),finca:$('#fFinca').value,lote:$('#fLote').value,tpl:t.id,labor:t.nombre,op,evr,evrId:me.id,ans:{},obs:'',acc:'',fotos:[],t0:Date.now(),track:f?[[f.lat,f.lng,f.t,Math.round(f.acc)]]:[]};
- await saveDraft();showRun();keepAwake(true);if(!f)toast('Iniciada. El punto de inicio se marca con la primera señal GPS.')};
-gps.subs.add(f=>{if(!draft||f.acc>60)return;const tr=draft.track,l=tr[tr.length-1];if(!l||hav(l,[f.lat,f.lng])>=4||f.t-l[2]>20000){tr.push([f.lat,f.lng,f.t,Math.round(f.acc)]);saveDraftSoon();runTrk()}});
+ await saveDraft();showRun();keepAwake(true);gpsOn();gpsWarn();toast(f?'GPS activado: se está grabando su recorrido':'Iniciada. El recorrido empieza con la primera señal GPS.')};
+gps.subs.add(f=>{gpsWarn();if(!draft||f.acc>80)return;const tr=draft.track,l=tr[tr.length-1];if(!l||hav(l,[f.lat,f.lng])>=4||f.t-l[2]>20000){tr.push([f.lat,f.lng,f.t,Math.round(f.acc)]);saveDraftSoon();runTrk()}});
+function gpsWarn(){const w=$('#gpsWarn');if(!w)return;if(!draft){w.classList.add('hide');return}
+ const m=!navigator.geolocation?'Este teléfono no da GPS: el recorrido no se puede grabar.':gps.err===1?'El GPS no tiene permiso. Active la ubicación del teléfono y permita «Ubicación precisa» para esta app; el recorrido se grabará en cuanto haya señal.':(!gps.fix||Date.now()-gps.fix.t>90000)?'Buscando señal GPS… Manténgase a cielo abierto unos segundos. El recorrido se grabará aunque no haya internet.':'';
+ w.textContent=m;w.classList.toggle('hide',!m)}
+setInterval(gpsWarn,15000);
 function runTrk(){if(!draft)return;$('#rTrk').textContent=`Recorrido: ${fmtM(trackLen(draft.track))} · ${draft.track.length} puntos · ${fmtDur(Date.now()-draft.t0)}`;
  if(miniMap)miniMap.set({fc:cfg.geo[draft.finca]||null,tracks:[{pts:draft.track,done:false,sel:true}],me:gps.fix})}
 setInterval(runTrk,30000);
@@ -198,10 +203,10 @@ $('#bEnd').onclick=async()=>{const t=tplOf(draft.tpl),g=grade(t,draft.ans);if(g.
  const f=gps.fix&&Date.now()-gps.fix.t<60000?gps.fix:null;if(f){const l=draft.track[draft.track.length-1];if(!l||l[2]!==f.t)draft.track.push([f.lat,f.lng,f.t,Math.round(f.acc)])}
  const e=Object.assign({},draft,{t1:Date.now(),sem:isoWeek(draft.fecha),hora:hhmm(draft.t0),meta:minPass(),crits:t.crits.map(c=>({id:c.id,n:c.n,t:c.t,p:c.p})),nota:g.nota,raw:g.raw,band:g.band?g.band.k:null,bandN:g.band?g.band.n:'Sin calificar',fails:g.fails,crit:g.crit,dist:Math.round(trackLen(draft.track)),exp:false});
  await DB.put('evals',e);evals=evals.filter(x=>x.id!==e.id).concat(e);draft=null;await saveDraft();keepAwake(false);
- toast(`Guardada: ${Math.round(e.nota)}% · ${e.bandN}`);closeRun()};
+ toast(`Guardada: ${Math.round(e.nota)}% · ${e.bandN}`);closeRun();syncSoon(1500)};
 $('#bCancel').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Descartar? Pulse otra vez';setTimeout(()=>{delete b.dataset.sure;b.textContent='Descartar'},4000);return}
  for(const id of draft.fotos)await DB.del('fotos',id);draft=null;await saveDraft();keepAwake(false);closeRun()};
-function closeRun(){$('#evRun').classList.add('hide');$('#evStart').classList.remove('hide');$('#fOp').value='';$('#fLote').dataset.auto='';thumbUrls.forEach(URL.revokeObjectURL);thumbUrls=[];$('#bCancel').textContent='Descartar'}
+function closeRun(){$('#gpsWarn').classList.add('hide');$('#evRun').classList.add('hide');$('#evStart').classList.remove('hide');$('#fOp').value='';$('#fLote').dataset.auto='';thumbUrls.forEach(URL.revokeObjectURL);thumbUrls=[];$('#bCancel').textContent='Descartar'}
 
 /* ================= cámara ================= */
 let stream=null,facing='environment';
@@ -226,11 +231,22 @@ async function renderThumbs(){if(!draft)return;const fs=(await DB.byEv(draft.id)
 /* ================= mapa general ================= */
 let bigMap=null,mSel=null;
 function mapa(){if(!bigMap)bigMap=MapView($('#bigMap'));if(!$('#mFecha').value)$('#mFecha').value=today();
- const F=$('#mFinca').value,D=$('#mFecha').value,S=isoWeek(D);const list=evals.filter(e=>e.finca===F&&e.fecha===D).sort((a,b)=>a.t0-b.t0);
+ const F=$('#mFinca').value,D=$('#mFecha').value,S=isoWeek(D);const list=visEvals().filter(e=>e.finca===F&&e.fecha===D).sort((a,b)=>a.t0-b.t0);
  const fill={};const colr={c1:'#93b4f5',c2:'#8fd3a5',c3:'#f3d77a',c4:'#f29a9a'};evals.filter(e=>e.finca===F&&e.sem===S).sort((a,b)=>a.t0-b.t0).forEach(e=>{if(e.band)fill[e.lote]=colr[e.band]});
  const pal=['#2563eb','#9333ea','#ea580c','#0891b2','#be185d','#4d7c0f'];
  $('#mList').innerHTML=`<h3>${list.length} evaluaciones el ${esc(D)}</h3>`+(list.length?list.map((e,i)=>`<button class="mi${mSel===e.id?' sel':''}" data-id="${esc(e.id)}" style="border-left:6px solid ${pal[i%pal.length]}"><b>${esc(e.labor)} · ${esc(e.lote)}</b><span class="mini">${esc(e.evr)} · ${esc(e.hora)}–${e.t1?hhmm(e.t1):''} · ${fmtM(e.dist||0)}</span><br>${chipHtml(cfg.bands.find(b=>b.k===e.band))} <b style="display:inline">${Math.round(e.nota)}%</b></button>`).join(''):'<p class="mini">No hay evaluaciones en esta fecha. Cambie la fecha o la finca.</p>');
- bigMap.set({fc:cfg.geo[F]||null,fill,tracks:list.map((e,i)=>({pts:e.track||[],color:pal[i%pal.length],sel:mSel?mSel===e.id:undefined})),me:gps.fix,pins:[]},true)}
+ bigMap.set({fc:cfg.geo[F]||null,fill,tracks:list.map((e,i)=>({pts:e.track||[],color:pal[i%pal.length],sel:mSel?mSel===e.id:undefined})),me:gps.fix,pins:[]},true);
+ photoPins(mSel?list.filter(e=>e.id===mSel):list).then(p=>bigMap.set({pins:p}))}
+/* Fotos de una evaluación: del teléfono si están aquí; si no, desde Dropbox (con internet). */
+async function fotosOf(e){const loc=(await DB.byEv(e.id)).sort((a,b)=>a.t-b.t);if(loc.length)return loc.map(f=>({id:f.id,t:f.t,lat:f.lat,lng:f.lng,blob:f.blob,path:f.path}));return (e.fotosMeta||[]).map(m=>Object.assign({},m))}
+async function photoPins(list){const out=[];for(const e of list){for(const f of await fotosOf(e))if(f.lat!=null)out.push(Object.assign(f,{tip:`${e.labor} · ${e.lote} · ${opShort(e.op)} · ${hhmm(f.t)}`}))}return out}
+const opShort=s=>String(s||'').replace(/^[A-Z]?\d+\s*-\s*/,'');
+const linkCache={};
+async function fotoUrl(f){if(f.blob)return URL.createObjectURL(f.blob);if(!f.path||!dbxOn()||!navigator.onLine)return null;
+ if(!linkCache[f.path])linkCache[f.path]=dbxRpc('files/get_temporary_link',{path:f.path}).then(j=>j.link).catch(()=>{delete linkCache[f.path];return null});return linkCache[f.path]}
+async function openPhoto(p){if(!p)return;const u=await fotoUrl(p);if(!u){toast('Esta foto está en otro teléfono; se ve aquí cuando haya internet y Dropbox esté conectado');return}
+ $('#phImg').src=u;$('#phTxt').textContent=(p.tip||'')+(p.lat!=null?` · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`:'');$('#phdlg').showModal()}
+$('#phClose').onclick=()=>{$('#phdlg').close();const s=$('#phImg').src;if(s.startsWith('blob:'))URL.revokeObjectURL(s);$('#phImg').removeAttribute('src')};
 $('#mList').onclick=e=>{const b=e.target.closest('.mi');if(!b)return;mSel=mSel===b.dataset.id?null:b.dataset.id;mapa()};
 ['#mFinca','#mFecha'].forEach(s=>$(s).addEventListener('change',()=>{mSel=null;mapa()}));
 $('#bLoc').onclick=()=>{if(!gps.fix){toast('Sin señal GPS todavía');return}bigMap.set({me:gps.fix});bigMap.center(gps.fix)};
@@ -238,15 +254,19 @@ gps.subs.add(f=>{if(bigMap&&location.hash==='#mapa')bigMap.set({me:f})});
 
 /* ================= historial ================= */
 const bandName=k=>(cfg.bands.find(b=>b.k===k)||{n:'Sin calificar'}).n;
-const histRows=()=>{const F=$('#hFinca').value,T=$('#hTpl').value,D=$('#hDesde').value,Q=$('#hBus').value.toLowerCase();return evals.filter(e=>(!F||e.finca===F)&&(!T||e.tpl===T)&&(!D||e.fecha>=D)&&(!Q||[e.op,e.lote,e.evr].join(' ').toLowerCase().includes(Q))).sort((a,b)=>b.t0-a.t0)};
+const histRows=()=>{const F=$('#hFinca').value,T=$('#hTpl').value,D=$('#hDesde').value,Q=$('#hBus').value.toLowerCase();return visEvals().filter(e=>(!F||e.finca===F)&&(!T||e.tpl===T)&&(!D||e.fecha>=D)&&(!Q||[e.op,e.lote,e.evr].join(' ').toLowerCase().includes(Q))).sort((a,b)=>b.t0-a.t0)};
 function historial(){const r=histRows();$('#hCount').textContent=r.length+' evaluaciones';
- $('#tHist').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Lote</th><th>Labor</th><th>Operario</th><th>Evaluador</th><th class="num">Nota</th><th>Calificación</th><th class="num">Recorrido</th><th class="num">Fotos</th></tr></thead><tbody>'+(r.length?r.map(e=>`<tr data-id="${esc(e.id)}"><td class="num">${esc(e.fecha)} ${esc(e.hora)}</td><td>${esc(e.finca)}</td><td>${esc(e.lote)}</td><td>${esc(e.labor)}</td><td>${esc(e.op)}</td><td>${esc(e.evr)}</td><td class="num"><b>${Math.round(e.nota)}</b></td><td>${chipHtml(cfg.bands.find(b=>b.k===e.band))}</td><td class="num">${fmtM(e.dist||0)}</td><td class="num">${(e.fotos||[]).length}</td></tr>`).join(''):'<tr><td colspan="10">Aún no hay evaluaciones guardadas en este equipo.</td></tr>')+'</tbody>'}
+ $('#tHist').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Lote</th><th>Labor</th><th>Operario</th><th>Evaluador</th><th class="num">Nota</th><th>Calificación</th><th class="num">Recorrido</th><th class="num">Fotos</th></tr></thead><tbody>'+(r.length?r.map(e=>`<tr data-id="${esc(e.id)}"><td class="num">${esc(e.fecha)} ${esc(e.hora)}</td><td>${esc(e.finca)}</td><td>${esc(e.lote)}</td><td>${esc(e.labor)}</td><td>${esc(e.op)}</td><td>${esc(e.evr)}</td><td class="num"><b>${Math.round(e.nota)}</b></td><td>${chipHtml(cfg.bands.find(b=>b.k===e.band))}</td><td class="num">${fmtM(e.dist||0)}</td><td class="num">${(e.fotos||[]).length} ${syncIcon(e)}</td></tr>`).join(''):'<tr><td colspan="10">Aún no hay evaluaciones guardadas en este equipo.</td></tr>')+'</tbody>'}
 ['#hFinca','#hTpl','#hDesde','#hBus'].forEach(s=>$(s).addEventListener('input',historial));
 let dlgUrls=[];
-$('#tHist').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const ev=evals.find(x=>x.id===tr.dataset.id);if(!ev)return;
+$('#tHist').onclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr)openEval(tr.dataset.id)};
+let dlgEv=null;
+async function openEval(id){const ev=evals.find(x=>x.id===id);if(!ev)return;dlgEv=ev;
  $('#dlgBody').innerHTML=`<h3>${esc(ev.labor)} · ${esc(ev.lote)}</h3><p class="mini">${esc(ev.fecha)} ${esc(ev.hora)}${ev.t1?'–'+hhmm(ev.t1):''} · ${esc(ev.finca)} · Operario ${esc(ev.op)} · Evaluó ${esc(ev.evr)} · ${fmtM(ev.dist||0)} recorridos</p><p style="font-size:28px;font-weight:800;margin:6px 0">${Math.round(ev.nota)}% ${chipHtml(cfg.bands.find(b=>b.k===ev.band))}</p>${ev.raw!=null&&ev.raw!==ev.nota?`<p class="mini">Promedio real ${ev.raw}%</p>`:''}<div class="scroll"><table>${(ev.crits||[]).map(c=>`<tr><td>${esc(c.n)}</td><td class="num">${esc(ev.ans[c.id]??'—')}${c.t==='pct'&&ev.ans[c.id]!=null&&ev.ans[c.id]!==''?'%':''}</td></tr>`).join('')}</table></div>${ev.obs?'<p><b>Observaciones:</b> '+esc(ev.obs)+'</p>':''}${ev.acc?'<p><b>Acción correctiva:</b> '+esc(ev.acc)+'</p>':''}<div class="mapbox" id="dlgMap"></div><div class="thumbs" id="dlgFotos"></div>`;
- $('#dlg').showModal();const fs=await DB.byEv(ev.id);MapView($('#dlgMap')).set({fc:cfg.geo[ev.finca]||null,tracks:[{pts:ev.track||[]}],pins:fs.filter(f=>f.lat!=null)},true);
- fs.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f.blob);a.target='_blank';dlgUrls.push(a.href);const i=new Image();i.src=a.href;i.alt='Foto';a.appendChild(i);$('#dlgFotos').appendChild(a)})};
+ if(!$('#dlg').open)$('#dlg').showModal();const fs=await fotosOf(ev);fs.forEach(f=>f.tip=`${ev.labor} · ${ev.lote} · ${hhmm(f.t)}`);MapView($('#dlgMap')).set({fc:cfg.geo[ev.finca]||null,tracks:[{pts:ev.track||[]}],pins:fs.filter(f=>f.lat!=null)},true);
+ if(!fs.length)$('#dlgFotos').innerHTML='<p class="mini">Sin fotos.</p>';
+ for(const f of fs){const u=await fotoUrl(f);const b=document.createElement('button');b.type='button';b.className='thumbbtn';b.onclick=()=>openPhoto(f);if(u){if(u.startsWith('blob:'))dlgUrls.push(u);const i=new Image();i.src=u;i.alt='Foto';b.appendChild(i)}else{b.textContent='Foto en la nube (sin internet)';}$('#dlgFotos').appendChild(b)}}
+$('#dlgPrint').onclick=()=>{if(dlgEv)printEvals([dlgEv])};
 $('#dlgClose').onclick=()=>{$('#dlg').close();dlgUrls.forEach(URL.revokeObjectURL);dlgUrls=[]};
 const csv=()=>{const r=histRows();const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const h=['Fecha','Semana','Hora inicio','Hora fin','Finca','Lote','Labor','Operario','Evaluador','Nota','Promedio real','Calificacion','Bajo minimo','Observaciones','Accion correctiva','Recorrido m','Fotos','Lat inicio','Lng inicio','Lat fin','Lng fin'];
  return '﻿'+[h.join(';')].concat(r.map(e=>{const a=(e.track||[])[0]||[],b=(e.track||[]).slice(-1)[0]||[];return[e.fecha,e.sem,e.hora,e.t1?hhmm(e.t1):'',e.finca,e.lote,e.labor,e.op,e.evr,String(e.nota).replace('.',','),String(e.raw??'').replace('.',','),e.bandN,(e.fails||[]).join(' | '),e.obs,e.acc,e.dist,(e.fotos||[]).length,a[0],a[1],b[0],b[1]].map(q).join(';')})).join('\r\n')};
@@ -259,7 +279,7 @@ function sample(){const out=[];const fs=Object.keys(cfg.fincas).slice(0,4);let s
   const g=grade(t,a);out.push({id:'m'+out.length,fecha,sem:isoWeek(fecha),t0:+d,finca:f,lote:cfg.fincas[f][Math.floor(r()*Math.min(8,cfg.fincas[f].length))],tpl:t.id,labor:t.nombre,op:'Operario '+pad(1+Math.floor(r()*12)),evr:'Supervisor '+(1+Math.floor(r()*3)),ans:a,crits:t.crits,nota:g.nota,raw:g.raw,band:g.band.k,fails:g.fails,dist:Math.round(300+r()*1500),t1:+d+(20+r()*40)*60000})}
  return out}
 const bcol=k=>({c1:'var(--b1)',c2:'var(--b2)',c3:'var(--b3)',c4:'var(--b4)'}[k]||'var(--b5)');
-function tablero(){const real=evals.length>0;const all=real?evals:sample();$('#sampleNote').classList.toggle('hide',real);
+function tablero(){const vis=visEvals();const real=vis.length>0;const all=real?vis:sample();$('#sampleNote').classList.toggle('hide',real);
  const F=$('#tFinca').value;const data=all.filter(e=>!F||e.finca===F);const sems=[...new Set(all.map(e=>e.sem))].sort();
  const sv=$('#tSem').value;fillSel($('#tSem'),sems.slice().reverse().map(s=>[s,'Semana '+wkn(s)+' · '+s.slice(0,4)]));if(!sems.includes(sv))$('#tSem').value=sems[sems.length-1]||'';
  const S=$('#tSem').value,iS=sems.indexOf(S);const wk=data.filter(e=>e.sem===S);const n=avg(wk.map(e=>e.nota));
@@ -366,25 +386,25 @@ $('#loginForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#lErr').t
   const u=Object.assign({id:uid(),nombre,usuario,super:true,perms:{},fincas:[],act:true},await hashPass(pw));cfg.users.push(u);await saveCfg();return enter(u)}
  const u=findUser(usuario);if(!u||u.act===false)return err('Usuario o contraseña incorrectos');const h=await hashPass(pw,u.salt);if(h.hash!==u.hash)return err('Usuario o contraseña incorrectos');enter(u)};
 function enter(u){me=u;localStorage.setItem('evl_sess',u.id);localStorage.setItem('evl_lastUser',u.usuario);$('#login').classList.add('hide');applyMe();
- route();if(draft){location.hash='#evaluar';showRun();keepAwake(true);if(draft.evrId&&draft.evrId!==me.id)toast('Hay una evaluación en curso de otro usuario en este equipo')}}
+ route();syncUI();syncSoon(1500);if(draft){location.hash='#evaluar';showRun();keepAwake(true);if(draft.evrId&&draft.evrId!==me.id)toast('Hay una evaluación en curso de otro usuario en este equipo')}}
 function applyMe(){$('#meName').textContent=me.nombre;$('#meRole').textContent=me.super?'Superusuario':'Usuario';
  document.querySelectorAll('#nav a').forEach(a=>{const v=a.getAttribute('href').slice(1);a.classList.toggle('hide',!can(VIEW_PERM[v]))});
  $('#cfgCard').classList.toggle('hide',!me.super);fillAll()}
 const logout=()=>{if(draft){toast('Termine o descarte la evaluación en curso antes de salir');return}me=null;localStorage.removeItem('evl_sess');showLogin()};
 $('#bLogout').onclick=logout;$('#bLogout2').onclick=logout;
 $('#lImpFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const p=JSON.parse(await f.text());if(p.tipo!=='evaluaciones-config')throw 0;await applyConfig(p);toast('Configuración cargada: ya puede entrar');showLogin()}catch(err){$('#lErr').textContent='Ese archivo no es una configuración válida'}};
-async function applyConfig(p){const c=p.cfg||{};for(const k of ['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer'])if(c[k]!==undefined)cfg[k]=c[k];if(p.lotes){for(const [f,ls] of Object.entries(p.lotes))cfg.fincas[f]=[...new Set(ls.concat(cfg.fincas[f]||[]))].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))}if(p.opsMerge){for(const o of p.opsMerge)if(!cfg.ops.some(x=>String(x.cod).toLowerCase()===String(o.cod).toLowerCase()&&o.cod))cfg.ops.push(o)}await saveCfg();fillAll()}
+async function applyConfig(p){const c=p.cfg||{};for(const k of ['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer'])if(c[k]!==undefined)cfg[k]=c[k];if(c.dbx&&c.dbx.refresh)cfg.dbx={key:c.dbx.key,refresh:c.dbx.refresh,desde:c.dbx.desde};if(p.lotes){for(const [f,ls] of Object.entries(p.lotes))cfg.fincas[f]=[...new Set(ls.concat(cfg.fincas[f]||[]))].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))}if(p.opsMerge){for(const o of p.opsMerge)if(!cfg.ops.some(x=>String(x.cod).toLowerCase()===String(o.cod).toLowerCase()&&o.cod))cfg.ops.push(o)}await saveCfg();fillAll()}
 $('#geoFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const fc=parseGeo(await f.text(),f.name);const F=$('#dFinca').value;cfg.geo[F]=fc;const names=fc.features.map(x=>x.properties.name);cfg.fincas[F]=[...new Set((cfg.fincas[F]||[]).concat(names))];await saveCfg();fillAll();fincas();toast(fc.features.length+' lotes cargados en '+F)}catch(err){toast(err.message||'No se pudo leer el mapa')}};
 
 /* ================= respaldo ================= */
 const b64=blob=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
 async function exportar(soloNuevo){const list=soloNuevo?evals.filter(e=>!e.exp):evals;if(!list.length){toast('No hay evaluaciones para exportar');return}
  const fotos=[];for(const e of list)for(const f of await DB.byEv(e.id))fotos.push({id:f.id,ev:f.ev,t:f.t,lat:f.lat,lng:f.lng,data:await b64(f.blob)});
- download(`paquete-evaluaciones-${($('#fEvr').value||'equipo').replace(/\W+/g,'_')}-${today()}.json`,JSON.stringify({tipo:'evaluaciones-campo',v:1,creado:new Date().toISOString(),cfg,evals:list,fotos}),'application/json');
+ download(`paquete-evaluaciones-${($('#fEvr').value||'equipo').replace(/\W+/g,'_')}-${today()}.json`,JSON.stringify({tipo:'evaluaciones-campo',v:1,creado:new Date().toISOString(),cfg:{geo:cfg.geo},evals:list,fotos}),'application/json');
  for(const e of list){e.exp=true;await DB.put('evals',e)}datos();toast(list.length+' evaluaciones exportadas')}
 $('#bExpAll').onclick=()=>exportar(false);$('#bExpNew').onclick=()=>exportar(true);
 $('#bExpGeo').onclick=()=>{const fc={type:'FeatureCollection',features:evals.filter(e=>(e.track||[]).length).flatMap(e=>{const p={finca:e.finca,lote:e.lote,labor:e.labor,evaluador:e.evr,operario:e.op,fecha:e.fecha,nota:e.nota,calificacion:e.bandN};const c=e.track.map(t=>[t[1],t[0]]);return[{type:'Feature',properties:Object.assign({tipo:'recorrido'},p),geometry:{type:'LineString',coordinates:c}},{type:'Feature',properties:Object.assign({tipo:'inicio'},p),geometry:{type:'Point',coordinates:c[0]}},{type:'Feature',properties:Object.assign({tipo:'fin'},p),geometry:{type:'Point',coordinates:c[c.length-1]}}]})};download('recorridos-'+today()+'.geojson',JSON.stringify(fc),'application/geo+json')};
-$('#bExpCfg').onclick=()=>{if(!me.super)return;download('configuracion-evaluaciones-'+today()+'.json',JSON.stringify({tipo:'evaluaciones-config',v:1,creado:new Date().toISOString(),por:me.nombre,cfg}),'application/json');toast('Configuración exportada. Impórtela en cada teléfono.')};
+$('#bExpCfg').onclick=()=>{if(!me.super)return;download('configuracion-evaluaciones-'+today()+'.json',JSON.stringify({tipo:'evaluaciones-config',v:1,creado:new Date().toISOString(),por:me.nombre,cfg:Object.assign({},cfg,{dbx:cfg.dbx?{key:cfg.dbx.key,refresh:cfg.dbx.refresh,desde:cfg.dbx.desde}:null})}),'application/json');toast('Configuración exportada. Impórtela una vez en cada teléfono.'+(dbxOn()?' Incluye la conexión a Dropbox: guárdela en un lugar privado.':''))};
 $('#impFile').onchange=async e=>{let n=0,nf=0;for(const file of e.target.files){try{const p=JSON.parse(await file.text());
   if(p.tipo==='evaluaciones-config'){if(!me.super){toast('Solo un superusuario puede cargar configuración');continue}const keepMe=me.id;await applyConfig(p);if(!cfg.users.some(u=>u.id===keepMe&&u.act!==false&&u.super)){if(p.cfg&&p.cfg.users){cfg.users.push(me);await saveCfg()}}toast('Configuración cargada');continue}
   if(p.tipo!=='evaluaciones-campo')throw 0;
@@ -392,21 +412,227 @@ $('#impFile').onchange=async e=>{let n=0,nf=0;for(const file of e.target.files){
   for(const f of p.fotos||[]){if(await DB.get('fotos',f.id))continue;const blob=await (await fetch(f.data)).blob();await DB.put('fotos',{id:f.id,ev:f.ev,t:f.t,lat:f.lat,lng:f.lng,blob});nf++}
   if(p.cfg&&p.cfg.geo)for(const k in p.cfg.geo)if(!cfg.geo[k])cfg.geo[k]=p.cfg.geo[k];}catch(err){toast('El archivo '+file.name+' no es un paquete válido')}}
  e.target.value='';await saveCfg();datos();toast(`Importadas ${n} evaluaciones y ${nf} fotos`)};
-async function datos(){const pend=evals.filter(e=>!e.exp).length;$('#expInfo').textContent=`${evals.length} evaluaciones en este equipo, ${pend} sin exportar.`;
+async function datos(){syncUI();const pend=evals.filter(e=>!e.exp).length;$('#expInfo').textContent=`${evals.length} evaluaciones en este equipo, ${pend} sin exportar.`;
  let t='';try{const s=await navigator.storage.estimate();t=`Usado ${(s.usage/1048576).toFixed(1)} MB de ${(s.quota/1048576).toFixed(0)} MB disponibles.`;if(navigator.storage.persisted&&await navigator.storage.persisted())t+=' Datos protegidos.'}catch(e){}$('#storeInfo').textContent=t||'Datos guardados en el navegador de este equipo.'}
 $('#bPersist').onclick=async()=>{try{const ok=await navigator.storage.persist();toast(ok?'Datos protegidos del borrado automático':'El navegador no lo permitió; instale la app en la pantalla de inicio')}catch(e){toast('No disponible en este navegador')}datos()};
 
+/* ================= visibilidad por finca ================= */
+function visEvals(){if(!me||me.super||!me.fincas||!me.fincas.length)return evals;return evals.filter(e=>me.fincas.includes(e.finca))}
+function syncIcon(e){return e.remote?'<span class="pill su" title="Hecha en otro teléfono">☁ otro equipo</span>':e.sync?'<span class="pill" title="Guardada en Dropbox">☁</span>':dbxOn()?'<span class="pill off" title="Se sube sola cuando haya internet">por subir</span>':''}
+
+/* ================= Dropbox: guarda evaluaciones, fotos y recorridos en la nube =================
+   Cada teléfono trabaja sin internet. Cuando hay señal sube lo pendiente a la carpeta de la app en Dropbox
+   y baja lo que hicieron los demás teléfonos. La configuración (usuarios, operarios, labores, fincas, mapas)
+   también se comparte por ahí. La conexión usa OAuth con PKCE: no hay ninguna clave secreta en el código. */
+const DBX_KEY='';
+const DBX={tok:null,exp:0,busy:false,err:''};
+const dbxKey=()=>(cfg.dbx&&cfg.dbx.key)||DBX_KEY;
+function dbxOn(){return !!(cfg.dbx&&cfg.dbx.refresh&&dbxKey())}
+const REDIR=()=>location.origin+location.pathname;
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const hdrJson=o=>JSON.stringify(o).replace(/[\u007f-￿]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+const safeName=s=>String(s||'').replace(/[\\/:*?"<>|#%]+/g,'-').replace(/\s+/g,' ').trim().slice(0,100);
+async function dbxConnect(){const key=($('#dbxKey').value||'').trim()||dbxKey();if(!key){toast('Escriba la clave (App key) de la app de Dropbox');return}
+ if(!navigator.onLine){toast('Necesita internet para conectar Dropbox');return}
+ const ver=b64u(crypto.getRandomValues(new Uint8Array(48)));const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
+ sessionStorage.setItem('dbx_pkce',JSON.stringify({ver,key}));
+ location.href='https://www.dropbox.com/oauth2/authorize?'+new URLSearchParams({client_id:key,response_type:'code',code_challenge:ch,code_challenge_method:'S256',token_access_type:'offline',redirect_uri:REDIR()})}
+async function dbxReturn(){const q=new URLSearchParams(location.search);if(!q.has('code')&&!q.has('error'))return;const st=JSON.parse(sessionStorage.getItem('dbx_pkce')||'null');sessionStorage.removeItem('dbx_pkce');history.replaceState(null,'',REDIR()+'#datos');
+ if(q.has('error')){toast('Dropbox no se conectó: '+(q.get('error_description')||q.get('error')));return}if(!st)return;
+ try{const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({code:q.get('code'),grant_type:'authorization_code',client_id:st.key,code_verifier:st.ver,redirect_uri:REDIR()})});const j=await r.json();if(!j.refresh_token)throw new Error(j.error_description||j.error||'sin permiso');
+  cfg.dbx={key:st.key,refresh:j.refresh_token,desde:new Date().toISOString()};DBX.tok=j.access_token;DBX.exp=Date.now()+((j.expires_in||14400)-60)*1000;await DB.put('kv',cfg,'cfg');toast('Dropbox conectado. Ahora exporte la configuración para los teléfonos.')}catch(e){toast('No se pudo conectar Dropbox: '+e.message)}}
+async function dbxTok(){if(DBX.tok&&Date.now()<DBX.exp)return DBX.tok;
+ const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',refresh_token:cfg.dbx.refresh,client_id:dbxKey()})});const j=await r.json().catch(()=>({}));
+ if(!j.access_token){const e=new Error(j.error==='invalid_grant'?'El permiso de Dropbox fue retirado: un superusuario debe volver a conectarlo':(j.error_description||'Sin acceso a Dropbox'));e.auth=true;throw e}
+ DBX.tok=j.access_token;DBX.exp=Date.now()+((j.expires_in||14400)-60)*1000;return DBX.tok}
+async function dbxFetch(url,opt){const r=await fetch(url,{method:'POST',body:opt.body,headers:Object.assign({Authorization:'Bearer '+await dbxTok()},opt.headers)});if(r.status===401)DBX.tok=null;if(!r.ok){const e=new Error(await r.text());e.status=r.status;throw e}return r}
+const dbxRpc=(ep,body)=>dbxFetch('https://api.dropboxapi.com/2/'+ep,{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
+const dbxUp=(path,data)=>dbxFetch('https://content.dropboxapi.com/2/files/upload',{headers:{'Content-Type':'application/octet-stream','Dropbox-API-Arg':hdrJson({path,mode:'overwrite',mute:true})},body:data}).then(r=>r.json());
+const dbxDown=path=>dbxFetch('https://content.dropboxapi.com/2/files/download',{headers:{'Dropbox-API-Arg':hdrJson({path})}});
+const SHARED=['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer'];
+const sharedCfg=()=>{const o={};SHARED.forEach(k=>o[k]=cfg[k]);return o};
+const sha=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
+const canEditCfg=()=>!!me&&(me.super||can('operarios')||can('labores')||can('fincas'));
+async function syncCfg(){const d=cfg.dbx,P='/config/configuracion.json';const h=await sha(JSON.stringify(sharedCfg()));let meta=null;
+ try{meta=await dbxRpc('files/get_metadata',{path:P})}catch(e){if(e.status!==409)throw e}
+ const changed=h!==d.cfgHash;
+ if(meta&&meta.rev!==d.cfgRev&&(!changed||!d.cfgHash||!canEditCfg())){
+  const remote=await (await dbxDown(P)).json();SHARED.forEach(k=>{if(remote[k]!==undefined)cfg[k]=remote[k]});
+  if(me&&!cfg.users.some(u=>u.id===me.id))cfg.users.push(me);if(me)me=cfg.users.find(u=>u.id===me.id);
+  d.cfgRev=meta.rev;d.cfgHash=await sha(JSON.stringify(sharedCfg()));return 'down'}
+ if(changed&&canEditCfg()){const r=await dbxUp(P,new Blob([JSON.stringify(sharedCfg())],{type:'application/json'}));d.cfgRev=r.rev;d.cfgHash=h;return 'up'}
+ return ''}
+async function pushEval(e){const fs=(await DB.byEv(e.id)).sort((a,b)=>a.t-b.t);
+ const dir=`/Fotos/${e.fecha.slice(0,7)}/${safeName(`${e.fecha} ${String(e.hora||'').replace(':','h')} ${e.finca} - ${e.lote} - ${e.labor} - ${opShort(e.op)}`)} (${e.id.slice(-4)})`;const meta=[];let i=0;
+ for(const f of fs){i++;if(!f.path){const r=await dbxUp(`${dir}/Foto ${pad(i)}.jpg`,f.blob);f.path=r.path_display||r.path_lower;await DB.put('fotos',f)}meta.push({id:f.id,t:f.t,lat:f.lat,lng:f.lng,path:f.path})}
+ e.fotosMeta=meta;const out=Object.assign({},e);['sync','exp','remote','rev'].forEach(k=>delete out[k]);
+ await dbxUp(`/datos/${e.fecha.slice(0,7)}/${e.id}.json`,new Blob([JSON.stringify(out)],{type:'application/json'}));e.sync=Date.now();await DB.put('evals',e)}
+async function pullEvals(){const d=cfg.dbx;let res,n=0;
+ try{res=d.cursor?await dbxRpc('files/list_folder/continue',{cursor:d.cursor}):await dbxRpc('files/list_folder',{path:'/datos',recursive:true,limit:2000})}
+ catch(e){if(e.status===409&&!d.cursor)return 0;if(e.status===409&&d.cursor){d.cursor=null;return pullEvals()}throw e}
+ const ents=res.entries.slice();while(res.has_more){res=await dbxRpc('files/list_folder/continue',{cursor:res.cursor});ents.push(...res.entries)}
+ for(const en of ents){if(en['.tag']!=='file'||!/\.json$/i.test(en.name))continue;const id=en.name.replace(/\.json$/i,'');const loc=evals.find(x=>x.id===id);if(loc&&(!loc.remote||loc.rev===en.rev))continue;
+  const ev=await (await dbxDown(en.path_lower)).json();Object.assign(ev,{remote:true,sync:Date.now(),rev:en.rev});await DB.put('evals',ev);evals=evals.filter(x=>x.id!==id).concat(ev);n++}
+ d.cursor=res.cursor;return n}
+let syncT=null;
+function syncSoon(ms){clearTimeout(syncT);syncT=setTimeout(()=>syncNow(false),ms==null?3000:ms)}
+async function syncNow(manual){
+ if(!dbxOn()){syncUI();if(manual)toast('Primero conecte Dropbox en Respaldo');return}
+ if(!navigator.onLine){syncUI();if(manual)toast('Sin internet: se sincroniza sola cuando vuelva la señal');return}
+ if(DBX.busy||!me)return;DBX.busy=true;DBX.err='';syncUI('Sincronizando con Dropbox…');let up=0,down=0,cf='';
+ try{cf=await syncCfg();
+  for(const e of evals.filter(x=>!x.sync&&!x.remote)){await pushEval(e);up++;syncUI(`Subiendo a Dropbox… ${up}`)}
+  down=await pullEvals();cfg.dbx.last=Date.now();await DB.put('kv',cfg,'cfg');
+ }catch(err){DBX.err=err.auth?err.message:'No se pudo sincronizar con Dropbox; se reintenta sola.';console.warn('Dropbox',err)}
+ DBX.busy=false;syncUI();
+ if(cf==='down'&&me){applyMe()}
+ if((up||down||cf==='down')&&!(draft&&location.hash==='#evaluar'))route();
+ if(manual&&!DBX.err)toast(`Dropbox al día: ${up} subidas, ${down} recibidas`)}
+function syncUI(msg){const pend=evals.filter(e=>!e.sync&&!e.remote).length;
+ const t=msg||(!dbxOn()?'Dropbox sin conectar: los datos quedan en este teléfono':DBX.err||(pend?`${pend} evaluaci${pend===1?'ón':'ones'} por subir a Dropbox${navigator.onLine?'':' cuando haya internet'}`:'Todo guardado en Dropbox'+(cfg.dbx&&cfg.dbx.last?' · '+hhmm(cfg.dbx.last):'')));
+ document.querySelectorAll('.syncTxt').forEach(x=>x.textContent=t);$('#syncSide').classList.toggle('on',dbxOn()&&!pend&&!DBX.err);
+ const on=dbxOn(),su=!!(me&&me.super);
+ $('#dbxInfo').textContent=on?`Conectado desde ${cfg.dbx.desde?cfg.dbx.desde.slice(0,10):'—'}. Las evaluaciones, fotos y recorridos se suben solos a su Dropbox (carpeta Aplicaciones) cuando hay internet, y se ven desde cualquier teléfono. Usuarios, operarios, labores y mapas también se comparten.`:'Sin conectar. '+(su?'Escriba la clave de la app de Dropbox y pulse Conectar. Después exporte la configuración e impórtela una vez en cada teléfono.':'Un superusuario debe conectarlo.');
+ $('#dbxSetup').classList.toggle('hide',on||!su||!!DBX_KEY);$('#bDbx').classList.toggle('hide',on||!su);$('#bDbxOff').classList.toggle('hide',!on||!su);$('#bSync').classList.toggle('hide',!on)}
+$('#bDbx').onclick=dbxConnect;$('#bSync').onclick=()=>syncNow(true);
+$('#bDbxOff').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Desconectar este equipo? Pulse otra vez';return}delete b.dataset.sure;b.textContent='Desconectar';cfg.dbx=null;DBX.tok=null;await DB.put('kv',cfg,'cfg');syncUI();toast('Dropbox desconectado en este equipo')};
+addEventListener('online',()=>syncSoon(1500));addEventListener('offline',()=>syncUI());
+setInterval(()=>{if(!DBX.busy&&me)syncNow(false)},120000);
+
+/* ================= reporte (como el informe de Viesfrut, con los datos de esta app) ================= */
+const MESL=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const MES3=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const TRIM=['ene–mar','abr–jun','jul–sep','oct–dic'];
+const triOf=f=>f.slice(0,4)+'-T'+(Math.floor((+f.slice(5,7)-1)/3)+1);
+const triLbl=k=>'T'+k.slice(-1)+' '+k.slice(0,4);
+const mesLbl=k=>MESL[+k.slice(5)-1]+' '+k.slice(0,4);
+const fdl=s=>{const p=String(s).split('-');return p.length<3?s:`${+p[2]} ${MES3[p[1]-1]} ${p[0]}`};
+const P1=v=>v==null?'—':(Math.round(v*10)/10).toString().replace('.',',')+'%';
+const bk=v=>{const b=bandOf(v);return b?b.k:'none'};
+const chipK=(k,txt)=>{const b=cfg.bands.find(x=>x.k===k);return b?`<span class="chip ${b.k}">${esc(b.ic||'')} ${esc(txt||b.n)}</span>`:`<span class="chip none">– ${esc(txt||'Sin calificar')}</span>`};
+let rsel={y:'',m:'',w:'',d:'',f:'',a:'',l:''},rTab='resumen',rBand=null,rLote=null,rTrab=null;
+const RK=['y','m','w','d','f','a','l'],RF={y:'anio',m:'mes',w:'tri',d:'fecha',f:'finca',a:'evr',l:'labor'};
+function repData(){return visEvals().map(e=>({e,id:e.id,fecha:e.fecha,hora:e.hora||'',finca:e.finca,lote:e.lote,labor:e.labor,trab:opShort(e.op)||e.op,evr:e.evr,pct:e.nota,raw:e.raw,band:e.band||'none',anio:e.fecha.slice(0,4),mes:e.fecha.slice(0,7),tri:triOf(e.fecha),obs:e.obs||'',
+ items:(e.crits||[]).filter(c=>c.t!=='txt').map(c=>[c.n,critScore(c,(e.ans||{})[c.id])]).filter(x=>x[1]!=null)}))}
+const rfilt=(all,skip)=>all.filter(r=>RK.every(k=>k===skip||!rsel[k]||r[RF[k]]===rsel[k]));
+const RLAB={y:v=>v,m:mesLbl,w:v=>triLbl(v)+' ('+TRIM[+v.slice(-1)-1]+')',d:fdl,f:v=>v,a:v=>v,l:v=>v};
+function rOpts(all){for(const k of RK){const vals=[...new Set(rfilt(all,k).map(r=>r[RF[k]]))].sort((a,b)=>String(a).localeCompare(String(b),'es',{numeric:true}));if('ymwd'.includes(k))vals.reverse();
+ $('#r'+k).innerHTML=`<option value="">${'dfl'.includes(k)?'Todas':'Todos'}</option>`+vals.map(v=>`<option value="${esc(v)}"${v===rsel[k]?' selected':''}>${esc(RLAB[k](v))}</option>`).join('')}}
+function gaugeSvg(v){const cx=130,cy=122,r=96,sw=18;const pt=a=>[cx+r*Math.cos(Math.PI*(1-a)),cy-r*Math.sin(Math.PI*(1-a))];
+ const arc=(a0,a1,c,o)=>{const[x0,y0]=pt(a0),[x1,y1]=pt(a1);return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" style="stroke:${c};opacity:${o}" stroke-width="${sw}" fill="none"/>`};
+ const bs=cfg.bands.slice().sort((a,b)=>a.min-b.min);let s='';bs.forEach((b,i)=>{const a0=(i?b.min:0)/100+.004,a1=(i<bs.length-1?bs[i+1].min:100)/100-.004;s+=arc(a0,a1,bcol(b.k),.28)});
+ if(v!=null){const a=Math.max(.006,Math.min(1,v/100));s+=arc(0,a,bcol(bk(v)),1);const[nx,ny]=pt(a);s+=`<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="7" fill="#fff" stroke="#14201a" stroke-width="2"/>`}
+ [0].concat(bs.slice(1).map(b=>b.min),[100]).forEach(t=>{const a=t/100;const x=cx+(r+20)*Math.cos(Math.PI*(1-a)),y=cy-(r+20)*Math.sin(Math.PI*(1-a));s+=`<text x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" font-size="11" text-anchor="middle" style="fill:var(--mut)">${t}</text>`});
+ return `<svg viewBox="0 0 260 140" width="100%" style="max-width:300px" aria-hidden="true">${s}</svg>`}
+function evTable(list,withPrint){return '<thead><tr><th>Fecha</th><th>Finca</th><th>Lote</th><th>Labor</th><th>Trabajador</th><th>Evaluador</th><th class="num">Nota</th><th>Calificación</th><th class="num">Fotos</th>'+(withPrint?'<th class="noprint"></th>':'')+'</tr></thead><tbody>'+
+ (list.length?list.slice().sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora)).map(r=>`<tr data-id="${esc(r.id)}"><td class="num">${esc(fdl(r.fecha))} ${esc(r.hora)}</td><td>${esc(r.finca)}</td><td>${esc(r.lote)}</td><td>${esc(r.labor)}</td><td>${esc(r.trab)}</td><td>${esc(r.evr)}</td><td class="num"><b>${r.pct==null?'—':Math.round(r.pct)}</b></td><td>${chipK(r.band)}</td><td class="num">${(r.e.fotos||[]).length}</td>${withPrint?`<td class="noprint"><button class="btn sm" data-print="${esc(r.id)}">Imprimir</button></td>`:''}</tr>`).join(''):'<tr><td colspan="10">Sin evaluaciones con estos filtros.</td></tr>')+'</tbody>'}
+function perTxt(){return [rsel.d?fdl(rsel.d):'',rsel.w?triLbl(rsel.w):'',rsel.m?mesLbl(rsel.m):'',rsel.y&&!rsel.m&&!rsel.w?rsel.y:''].filter(Boolean).join(' · ')}
+function reporte(){const all=repData();rOpts(all);const D=rfilt(all);const rated=D.filter(r=>r.pct!=null);const av=avg(rated.map(r=>r.pct));
+ const uq=k=>[...new Set(D.map(r=>r[k]))];
+ $('#rpSub').textContent=`${D.length} evaluaciones · ${rsel.f||'todas las fincas'} · ${perTxt()||'todo el período'}`+(rsel.a?' · '+rsel.a:'')+(rsel.l?' · '+rsel.l:'');
+ $('#rpFilTxt').textContent='Impreso el '+new Date().toLocaleString('es')+' · Filtros: '+(RK.filter(k=>rsel[k]).map(k=>RLAB[k](rsel[k])).join(' · ')||'ninguno')+' · Escala: '+cfg.bands.map(b=>b.n+(b.zero?' <'+minPass()+' = 0':' '+b.min+'+')).join(' · ');
+ $('#rpLeg').innerHTML=cfg.bands.map(b=>chipK(b.k,b.n+(b.zero?' <'+minPass()+' = 0':' '+b.min+(b===cfg.bands[0]?'–100':'–'+(cfg.bands[cfg.bands.indexOf(b)-1].min-1))))).join('')+chipK('none');
+ // puntaje promedio frente al período anterior
+ const byM=!!rsel.m,keyf=byM?(r=>r.mes):(r=>r.tri),lbl=byM?mesLbl:triLbl;const base=all.filter(r=>r.pct!=null&&['f','a','l'].every(k=>!rsel[k]||r[RF[k]]===rsel[k]));
+ let KD=rated,kd='';if(rated.length){const cur=rated.map(keyf).sort().pop();if(!rsel.y&&!rsel.m&&!rsel.w&&!rsel.d)KD=rated.filter(r=>keyf(r)===cur);const kv0=avg(KD.map(r=>r.pct));
+  const pk=[...new Set(base.map(keyf))].filter(k=>k<cur).sort().pop();if(pk){const d=Math.round((kv0-avg(base.filter(r=>keyf(r)===pk).map(r=>r.pct)))*10)/10;kd=`<span class="${d>0?'up':d<0?'dn':''}">${d>0?'+':''}${d.toFixed(1).replace('.',',')} pts</span> vs ${lbl(pk)}`}else kd='Sin período anterior para comparar';kd+=`<br>${lbl(cur)} · ${KD.length} calificadas`}
+ const kv=avg(KD.map(r=>r.pct));$('#rpKv').textContent=kv==null?'—':kv.toFixed(1).replace('.',',');$('#rpKv').style.color=kv==null?'':bcol(bk(kv));$('#rpKd').innerHTML=kd||'Sin evaluaciones calificadas';$('#rpGauge').innerHTML=gaugeSvg(kv)+(kv==null?'':'<div>'+chipK(bk(kv))+'</div>');
+ // distribución
+ const keys=cfg.bands.map(b=>b.k).concat('none');const cnt={};keys.forEach(k=>cnt[k]=0);D.forEach(r=>cnt[r.band]=(cnt[r.band]||0)+1);const tot=D.length||1;
+ $('#rpDist').innerHTML=keys.filter(k=>cnt[k]).map(k=>`<div style="flex:${cnt[k]};background:${bcol(k)}" title="${cnt[k]}">${cnt[k]/tot>.08?Math.round(cnt[k]/tot*100)+'%':''}</div>`).join('')||'<div style="flex:1"></div>';
+ $('#rpBands').innerHTML=keys.map(k=>`<button type="button" class="kpi chip ${k}" data-band="${k}" style="display:block;white-space:normal;text-align:left;border:0;cursor:pointer;${rBand===k?'outline:3px solid var(--ink)':''}"><span>${esc((cfg.bands.find(b=>b.k===k)||{n:'Sin calificar'}).n)}</span><b>${cnt[k]}</b><span>${Math.round(cnt[k]/tot*100)}%</span></button>`).join('');
+ $('#rpTiles').innerHTML=[[D.length,'evaluaciones'],[uq('trab').length,'trabajadores'],[uq('lote').length,'lotes'],[uq('evr').length,'evaluadores']].map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+ const grp=(k,L=D)=>{const m={};L.forEach(r=>(m[r[k]]=m[r[k]]||[]).push(r));return Object.entries(m).map(([n,a])=>({n,a,av:avg(a.filter(r=>r.pct!=null).map(r=>r.pct))}))};
+ const barRow=(o,attr)=>`<div class="r${attr?' cl':''}" ${attr||''}><span>${esc(o.n)} <span class="mini">(${o.a.length})</span></span><div class="t"><span style="width:${o.av||0}%;background:${bcol(bk(o.av))}"></span></div><span class="v">${o.av==null?'S/C':Math.round(o.av)}</span></div>`;
+ const fin=grp('finca',rfilt(all,'f')).sort((a,b)=>(b.av??-1)-(a.av??-1));$('#rpFin').innerHTML=fin.length?fin.map(o=>barRow(o,`data-rf="${esc(o.n)}" style="${rsel.f===o.n?'outline:2px solid var(--ink)':''}"`)).join(''):'<p class="mini">Sin datos.</p>';
+ const lab=grp('labor').sort((a,b)=>(a.av??101)-(b.av??101));$('#rpLab').innerHTML=lab.length?lab.map(o=>barRow(o,`data-rl="${esc(o.n)}"`)).join(''):'<p class="mini">Sin datos.</p>';
+ const cr={};rated.forEach(r=>r.items.forEach(([n,s])=>{const k=r.labor+' · '+n;(cr[k]=cr[k]||{n:k,ev:0,f:0});cr[k].ev++;if(s<minPass())cr[k].f++}));
+ const fl=Object.values(cr).filter(c=>c.f).sort((a,b)=>b.f/b.ev-a.f/a.ev||b.f-a.f).slice(0,8);
+ $('#rpFail').innerHTML=fl.length?fl.map(c=>`<div class="r"><span>${esc(c.n)} <span class="mini">· ${c.f} de ${c.ev}</span></span><div class="t"><span style="width:${c.f/c.ev*100}%;background:var(--b4)"></span></div><span class="v">${Math.round(c.f/c.ev*100)}%</span></div>`).join(''):'<p class="mini">No hay criterios bajo el mínimo con estos filtros.</p>';
+ $('#rpRates').innerHTML=lab.length?lab.slice().sort((a,b)=>b.a.length-a.a.length).map(l=>`<div class="rate"><h4>Rating individual · ${esc(l.n)}</h4>${grp('trab',l.a).sort((a,b)=>a.n.localeCompare(b.n,'es')).map(o=>`<button class="it" type="button" data-rt="${esc(o.n)}"><div class="tp"><span>${esc(o.n)} <span class="mini">(${o.a.length})</span></span><span>${o.av==null?'S/C':Math.round(o.av)+'%'}</span></div><div class="bt"><i style="width:${o.av||0}%;background:${bcol(bk(o.av))}"></i></div></button>`).join('')}</div>`).join(''):'<p class="mini">Sin datos.</p>';
+ const fs=(rBand?D.filter(r=>r.band===rBand):D.filter(r=>r.pct!=null&&r.pct<90)).sort((a,b)=>(a.pct??101)-(b.pct??101)).slice(0,40);
+ $('#rpFind').innerHTML=fs.length?fs.map(r=>`<div class="find" data-id="${esc(r.id)}"><div class="noimg" data-th="${esc(r.id)}"></div><div class="fx"><b>${esc(r.labor)} · ${esc(r.lote)} · ${esc(r.trab)}</b><span class="mini">${esc(fdl(r.fecha))} ${esc(r.hora)} · ${esc(r.finca)} · Evaluador: ${esc(r.evr)}</span><div class="mini">${esc(r.obs||'Sin observaciones')}</div></div>${chipK(r.band,r.pct==null?'Sin calificar':P1(r.pct))}</div>`).join(''):'<p class="mini">Nada que requiera atención con estos filtros.</p>';
+ fs.forEach(async r=>{const f=(await fotosOf(r.e))[0];if(!f)return;const u=await fotoUrl(f);const el=document.querySelector(`[data-th="${CSS.escape(r.id)}"]`);if(u&&el){const i=new Image();i.src=u;i.alt='';el.replaceWith(i)}});
+ // lotes
+ const lm={};D.forEach(r=>{const k=r.finca+'|'+r.lote;(lm[k]=lm[k]||{k,f:r.finca,l:r.lote,a:[]}).a.push(r)});const L=Object.values(lm).map(o=>Object.assign(o,{av:avg(o.a.filter(r=>r.pct!=null).map(r=>r.pct))})).sort((a,b)=>a.f.localeCompare(b.f)||a.l.localeCompare(b.l,'es',{numeric:true}));
+ const multi=uq('finca').length>1;
+ $('#rpLotes').innerHTML=(L.length?L.map(o=>`<button type="button" class="lote" data-lk="${esc(o.k)}" style="border-left-color:${bcol(bk(o.av))};${rLote===o.k?'outline:3px solid var(--ink)':''}"><div class="mini">${multi?esc(o.f)+' · ':''}${esc(o.l)}</div><div class="pv">${P1(o.av)}</div>${chipK(bk(o.av))}<small>${o.a.length} evaluaciones · ${new Set(o.a.map(r=>r.trab)).size} trabajadores<br>${esc([...new Set(o.a.map(r=>r.labor))].join(', '))}</small></button>`).join(''):'<p class="mini">Sin lotes con estos filtros.</p>')
+  +(rLote&&lm[rLote]?`<div class="card" style="grid-column:1/-1"><h3>${esc(lm[rLote].l)} · ${esc(lm[rLote].f)}</h3><div class="scroll"><table class="stack">${evTable(lm[rLote].a)}</table></div></div>`:'');
+ // trabajadores
+ const W=grp('trab').sort((a,b)=>(a.av??101)-(b.av??101));
+ $('#rpTrab').innerHTML='<thead><tr><th>Trabajador</th><th>Labores</th><th>Lotes</th><th class="num">Evaluaciones</th><th>Estado</th><th class="num">Promedio</th></tr></thead><tbody>'+(W.length?W.map(o=>`<tr data-tw="${esc(o.n)}" style="cursor:pointer"><td><b>${esc(o.n)}</b><br><span class="mini">${esc([...new Set(o.a.map(r=>r.finca))].join(', '))}</span></td><td>${esc([...new Set(o.a.map(r=>r.labor))].join(', '))}</td><td>${esc([...new Set(o.a.map(r=>r.lote))].join(', '))}</td><td class="num">${o.a.length}</td><td>${chipK(bk(o.av))}</td><td class="num"><b>${P1(o.av)}</b></td></tr>`+(rTrab===o.n?`<tr><td colspan="6"><div class="scroll"><table>${evTable(o.a)}</table></div></td></tr>`:'')).join(''):'<tr><td colspan="6">Sin trabajadores con estos filtros.</td></tr>')+'</tbody>';
+ // labores y criterios
+ $('#rpCrit').innerHTML=lab.length?lab.slice().sort((a,b)=>b.a.length-a.a.length).map(o=>{const m={};o.a.forEach(r=>r.items.forEach(([n,s])=>{(m[n]=m[n]||{ok:0,no:0,s:[]});s>=minPass()?m[n].ok++:m[n].no++;m[n].s.push(s)}));
+  return `<div class="card"><div class="row between" style="margin:0 0 8px"><h3 style="margin:0">${esc(o.n)}</h3>${chipK(bk(o.av),o.av==null?'Sin calificar':P1(o.av)+' · '+(bandOf(o.av)||{n:''}).n)}<span class="mini">${o.a.length} evaluaciones</span></div><div class="bars">${Object.entries(m).map(([n,c])=>`<div class="r"><span>${esc(n)} <span class="mini">· prom. ${Math.round(avg(c.s))}</span></span><div class="t" style="display:flex"><span style="width:${c.ok/(c.ok+c.no)*100}%;background:var(--b2)"></span><span style="width:${c.no/(c.ok+c.no)*100}%;background:var(--b4)"></span></div><span class="v">${Math.round(c.ok/(c.ok+c.no)*100)}%</span></div>`).join('')}</div></div>`}).join('')+'<p class="mini">Verde: veces que el criterio llegó al mínimo ('+minPass()+'). Rojo: veces que quedó por debajo. El número es el % que cumplió.</p>':'<p class="mini">Sin labores con estos filtros.</p>';
+ $('#rpList').innerHTML=evTable(D,true);
+ $('#rcL').textContent=L.length;$('#rcT').textContent=W.length;$('#rcC').textContent=lab.length;$('#rcE').textContent=D.length;
+ document.querySelectorAll('#rTabs button').forEach(b=>b.classList.toggle('on',b.dataset.r===rTab));document.querySelectorAll('#v-reporte .rv').forEach(s=>s.classList.toggle('on',s.id==='r-'+rTab));
+ window.__rep=D}
+RK.forEach(k=>$('#r'+k).addEventListener('change',e=>{rsel[k]=e.target.value;rBand=null;rLote=null;rTrab=null;reporte()}));
+$('#rClear').onclick=()=>{RK.forEach(k=>rsel[k]='');rBand=null;rLote=null;rTrab=null;reporte()};
+$('#rTabs').onclick=e=>{const b=e.target.closest('button[data-r]');if(!b)return;rTab=b.dataset.r;reporte()};
+$('#v-reporte').addEventListener('click',e=>{const t=e.target;
+ const pr=t.closest('[data-print]');if(pr){const ev=evals.find(x=>x.id===pr.dataset.print);if(ev)printEvals([ev]);return}
+ const bd=t.closest('[data-band]');if(bd){rBand=rBand===bd.dataset.band?null:bd.dataset.band;reporte();return}
+ const rf=t.closest('[data-rf]');if(rf){rsel.f=rsel.f===rf.dataset.rf?'':rf.dataset.rf;reporte();return}
+ const rl=t.closest('[data-rl]');if(rl){rsel.l=rsel.l===rl.dataset.rl?'':rl.dataset.rl;reporte();return}
+ const rt=t.closest('[data-rt]');if(rt){rTrab=rt.dataset.rt;rTab='trab';reporte();scrollTo({top:0});return}
+ const lk=t.closest('[data-lk]');if(lk){rLote=rLote===lk.dataset.lk?null:lk.dataset.lk;reporte();return}
+ const tw=t.closest('tr[data-tw]');if(tw){rTrab=rTrab===tw.dataset.tw?null:tw.dataset.tw;reporte();return}
+ const row=t.closest('[data-id]');if(row)openEval(row.dataset.id)});
+$('#bPrintRep').onclick=()=>window.print();
+$('#bPrintDet').onclick=()=>{const L=(window.__rep||[]).map(r=>r.e);if(!L.length){toast('No hay evaluaciones con estos filtros');return}if(L.length>40&&!confirm(`Se imprimirán ${L.length} evaluaciones con sus fotos. ¿Continuar?`))return;printEvals(L.sort((a,b)=>a.t0-b.t0))};
+
+/* ================= impresión de evaluaciones (con mapa del recorrido y fotos) ================= */
+function staticMap(fc,track,pins,W,H){W=W||700;H=H||300;const tr=(track||[]).map(p=>[p[1],p[0]]),pn=(pins||[]).filter(p=>p.lat!=null).map(p=>[p.lng,p.lat]);
+ const all=tr.concat(pn);let lat0=all.length?all[0][1]:0;const lots=[];if(fc)fc.features.forEach(f=>ringsOf(f.geometry).forEach(p=>lots.push({n:f.properties.sioma_label||f.properties.name,r:p})));
+ if(!all.length&&lots.length)lat0=lots[0].r[0][0][1];if(!all.length&&!lots.length)return '';
+ const P=(lng,lat)=>[lng*Math.cos(lat0*Math.PI/180)*111320,-lat*110540];let b=[Infinity,Infinity,-Infinity,-Infinity];const add=c=>{const[x,y]=P(c[0],c[1]);b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)]};
+ (all.length?all:lots.flatMap(l=>l.r[0])).forEach(add);let w=b[2]-b[0],h=b[3]-b[1];const mw=Math.max(w*1.3,250),mh=Math.max(h*1.3,250*H/W);const cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;const k=Math.min(W/mw,H/mh);
+ const S=c=>{const[x,y]=P(c[0],c[1]);return[((x-cx)*k+W/2).toFixed(1),((y-cy)*k+H/2).toFixed(1)]};let g='';
+ lots.forEach(l=>{const d=l.r.map(ring=>'M'+ring.map(c=>S(c).join(',')).join('L')+'Z').join('');g+=`<path d="${d}" fill="#cfe0cc" fill-opacity=".8" stroke="#2d5a3c" stroke-width="1" fill-rule="evenodd"/>`;
+  const o=l.r[0];let sx=0,sy=0;o.forEach(c=>{const s=S(c);sx+=+s[0];sy+=+s[1]});sx/=o.length;sy/=o.length;if(sx>0&&sx<W&&sy>0&&sy<H)g+=`<text x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" font-size="11" text-anchor="middle" fill="#1f3326" font-weight="600">${esc(String(l.n).replace(/^.*?\b(L\d+V?)$/,'$1'))}</text>`});
+ if(tr.length){g+=`<polyline points="${tr.map(c=>S(c).join(',')).join(' ')}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;const a=S(tr[0]),z=S(tr[tr.length-1]);g+=`<circle cx="${a[0]}" cy="${a[1]}" r="7" fill="#16a34a" stroke="#fff" stroke-width="2"/><circle cx="${z[0]}" cy="${z[1]}" r="7" fill="#dc2626" stroke="#fff" stroke-width="2"/>`}
+ (pins||[]).forEach((p,i)=>{if(p.lat==null)return;const q=S([p.lng,p.lat]);g+=`<rect x="${q[0]-8}" y="${q[1]-8}" width="16" height="16" rx="3" fill="#f2c12e" stroke="#1f2937"/><text x="${q[0]}" y="${+q[1]+4}" font-size="10" text-anchor="middle" font-weight="700" fill="#1f2937">${i+1}</text>`});
+ return `<svg class="smap" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="#eef3ec"/>${g}</svg>`}
+let printUrls=[];
+async function printEvals(list){toast('Preparando la impresión…');const out=[];
+ for(const ev of list){const fs=await fotosOf(ev);const urls=[];for(const f of fs){const u=await fotoUrl(f);if(u&&u.startsWith('blob:'))printUrls.push(u);urls.push(u)}
+  const dur=ev.t1?fmtDur(ev.t1-ev.t0):'—';
+  out.push(`<article class="pev"><div class="row between" style="margin:0"><div><h2>${esc(ev.labor)} · ${esc(ev.lote)}</h2><div class="mini">Evaluación de labor · ${esc(ev.finca)}</div></div><div style="text-align:right"><div style="font-size:34px;font-weight:800">${ev.nota==null?'—':Math.round(ev.nota)+'%'}</div>${chipK(ev.band||'none')}</div></div>
+  <div class="meta"><div><b>Fecha:</b> ${esc(fdl(ev.fecha))}</div><div><b>Hora:</b> ${esc(ev.hora||'')}${ev.t1?' – '+hhmm(ev.t1):''} (${dur})</div><div><b>Semana:</b> ${esc(ev.sem||'')}</div><div><b>Finca:</b> ${esc(ev.finca)}</div><div><b>Lote:</b> ${esc(ev.lote)}</div><div><b>Labor:</b> ${esc(ev.labor)}</div><div><b>Trabajador:</b> ${esc(ev.op)}</div><div><b>Evaluador:</b> ${esc(ev.evr)}</div><div><b>Recorrido:</b> ${fmtM(ev.dist||0)}</div></div>
+  ${ev.raw!=null&&ev.raw!==ev.nota?`<p class="mini">Promedio real ${String(ev.raw).replace('.',',')}%: queda en 0 por ${ev.crit&&ev.crit.length?'falla en criterio crítico':'estar bajo '+(ev.meta||minPass())+'%'}.</p>`:''}
+  <table><thead><tr><th>Criterio</th><th class="num">Peso</th><th class="num">Respuesta</th><th class="num">Puntaje</th></tr></thead><tbody>${(ev.crits||[]).map(c=>{const v=(ev.ans||{})[c.id];const s=critScore(c,v);return `<tr><td>${esc(c.n)}</td><td class="num">${c.p||''}</td><td class="num">${v==null||v===''?'—':esc(v)+(c.t==='pct'?'%':'')}</td><td class="num" style="color:${s==null?'':bcol(bk(s))};font-weight:700">${s==null?'':Math.round(s)}</td></tr>`}).join('')}</tbody></table>
+  ${ev.obs?`<p><b>Observaciones:</b> ${esc(ev.obs)}</p>`:''}${ev.acc?`<p><b>Acción correctiva:</b> ${esc(ev.acc)}</p>`:''}
+  ${(ev.track||[]).length||fs.some(f=>f.lat!=null)?`<h3 style="margin-top:10px">Recorrido del evaluador</h3>${staticMap(cfg.geo[ev.finca],ev.track,fs)}<p class="mini">Verde: inicio · Rojo: fin · Cuadros numerados: fotos</p>`:''}
+  ${fs.length?`<div class="fotos">${fs.map((f,i)=>`<figure>${urls[i]?`<img src="${esc(urls[i])}" alt="Foto ${i+1}">`:'<div class="noimg" style="height:190px;display:grid;place-items:center">Foto sin conexión</div>'}<figcaption>Foto ${i+1} · ${hhmm(f.t)}${f.lat!=null?` · ${f.lat.toFixed(5)}, ${f.lng.toFixed(5)}`:''}</figcaption></figure>`).join('')}</div>`:''}
+  <div class="firmas" style="display:grid"><div><span></span>Evaluador: ${esc(ev.evr)}</div><div><span></span>Trabajador: ${esc(opShort(ev.op))}</div><div><span></span>Jefe de finca</div></div></article>`)}
+ $('#printArea').innerHTML=out.join('');
+ await Promise.race([Promise.all([...$('#printArea').querySelectorAll('img')].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r}))),new Promise(r=>setTimeout(r,10000))]);
+ if($('#dlg').open)$('#dlg').close();document.body.classList.add('pr-one');setTimeout(()=>window.print(),50)}
+addEventListener('afterprint',()=>{if(!document.body.classList.contains('pr-one'))return;document.body.classList.remove('pr-one');$('#printArea').innerHTML='';printUrls.forEach(URL.revokeObjectURL);printUrls=[]});
+
+/* ================= instalar en el teléfono ================= */
+let instEv=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function instUI(){document.querySelectorAll('.bInstall').forEach(b=>b.classList.toggle('hide',standalone()))}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;instUI()});
+addEventListener('appinstalled',()=>{instEv=null;instUI();toast('App instalada en la pantalla de inicio')});
+document.addEventListener('click',async e=>{if(!e.target.closest('.bInstall'))return;e.preventDefault();if(instEv){instEv.prompt();try{await instEv.userChoice}catch(x){}instEv=null;instUI();return}$('#instdlg').showModal()});
+$('#instClose').onclick=()=>$('#instdlg').close();
+
 /* ================= navegación ================= */
-const VIEWS=['evaluar','mapa','historial','tablero','plantillas','operarios','fincas','usuarios','datos'];
+const VIEWS=['evaluar','mapa','historial','tablero','reporte','plantillas','operarios','fincas','usuarios','datos'];
 function route(){if(!me)return;let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'evaluar';if(!can(VIEW_PERM[v])){v=VIEWS.find(x=>can(VIEW_PERM[x]));if(!v){VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));toast('Su usuario no tiene permisos. Hable con un superusuario.');return}}
  VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('act',a.getAttribute('href')==='#'+v));
- ({mapa,historial,tablero,plantillas,operarios,fincas,usuarios,datos}[v]||(()=>{}))()}
+ ({mapa,historial,tablero,reporte,plantillas,operarios,fincas,usuarios,datos}[v]||(()=>{}))()}
 addEventListener('hashchange',route);
 
-(async()=>{await load();$('#fFecha').value=today();
+(async()=>{await load();await dbxReturn();$('#fFecha').value=today();instUI();syncUI();
  netUp();gpsOn();const sid=localStorage.getItem('evl_sess');const u=sid&&cfg.users.find(x=>x.id===sid&&x.act!==false);
  if(u){me=u;$('#login').classList.add('hide');applyMe();const lf=localStorage.getItem('evl_finca');if(cfg.fincas[lf]&&myFincas().includes(lf)){$('#fFinca').value=lf;fillLotes()}route()}else showLogin();
  if(draft&&me){location.hash='#evaluar';showRun();keepAwake(true);toast('Se recuperó la evaluación en curso')}
+ if(me)syncSoon(2500);
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})})();
 }
