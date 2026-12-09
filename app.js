@@ -55,7 +55,7 @@ let cfg={fincas:FINCAS0,tpls:TPL0,ops:[],users:[],bands:BANDS0,zeroCrit:false,ge
 let evals=[];let draft=null;let me=null;
 
 /* ================= usuarios y permisos ================= */
-const PERMS=[['evaluar','Hacer evaluaciones'],['mapa','Ver mapa de recorridos'],['historial','Ver historial'],['tablero','Ver tablero'],['reporte','Ver reporte e imprimir'],['labores','Crear y editar labores'],['operarios','Crear y editar operarios'],['fincas','Editar fincas y mapas'],['despachos','Guías: registrar cargues'],['guias','Guías: hacer y cerrar guías'],['alicuotas','Alícuotas: guías Palmar, cortes y saldos']];
+const PERMS=[['evaluar','Hacer evaluaciones'],['mapa','Ver mapa de recorridos'],['historial','Ver historial'],['tablero','Ver tablero'],['reporte','Ver reporte e imprimir'],['labores','Crear y editar labores'],['operarios','Crear y editar operarios'],['fincas','Editar fincas y mapas']];
 const VIEW_PERM={evaluar:'evaluar',mapa:'mapa',historial:'historial',tablero:'tablero',reporte:'reporte',plantillas:'labores',operarios:'operarios',fincas:'fincas',usuarios:'__super',datos:'__super'};
 const can=p=>!!me&&me.act!==false&&(me.super||(p!=='__super'&&me.perms&&me.perms[p]));
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');

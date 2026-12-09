@@ -61,7 +61,11 @@ const myFincas=()=>{const a=fincasAll();return me&&!me.super&&(me.fincas||[]).le
 
 /* ================= usuarios y permisos ================= */
 const findUser=u=>cfg.users.find(x=>String(x.usuario).trim().toLowerCase()===String(u).trim().toLowerCase());
-const P=()=>me&&me.perms||{};
+/* Permisos propios de esta app (Ajustes › Usuarios). Quien ya tenía permiso marcado antes los conserva hasta que se cambien aquí. */
+const PERMS_G=[['despachos','Cargues'],['guias','Cerrar guías'],['alicuotas','Alícuotas']];
+const permOf=u=>{if(!u)return{};const g=gcfg.permisos&&gcfg.permisos[u.id];if(g)return g;const o={};for(const [k] of PERMS_G)if(u.perms&&u.perms[k])o[k]=true;return o};
+const tienePerm=u=>!!u&&(u.super||PERMS_G.some(([k])=>permOf(u)[k]));
+const P=()=>permOf(me);
 const can=p=>!!me&&me.act!==false&&(me.super||(p==='desp*'?!!(P().despachos||P().guias):p==='*any'?!!(P().despachos||P().guias||P().alicuotas):p!=='__super'&&!!P()[p]));
 async function hashPass(pass,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:120000},k,256);return hex(bits)}
 async function checkLocal(usuario,pw){const u=findUser(usuario);if(!u||u.act===false||!u.hash)return null;return (await hashPass(pw,u.salt))===u.hash?u:null}
@@ -198,7 +202,9 @@ function fillLists(){const F=fincasAll(),MF=myFincas();
  const hd=$('#hDest').value;$('#hDest').innerHTML=opts([...new Set(gcfg.destinos.concat(D.guias.map(g=>g.destino)))].sort(nat),hd,'Todos');
  const hf=$('#hFinca').value;$('#hFinca').innerHTML=opts(F,hf,'Todas');
  ['#pFinca','#kFinca','#sFinca'].forEach(s=>{const v=$(s).value;$(s).innerHTML=opts(MF,v||MF[0])});
- $('#aTipos').value=gcfg.tipos.join('\n');$('#aDest').value=gcfg.destinos.join('\n');$('#aExp').value=(gcfg.exportadores||[]).join('\n');$('#aGrupo').value=gcfg.grupo||''}
+ $('#aTipos').value=gcfg.tipos.join('\n');$('#aDest').value=gcfg.destinos.join('\n');$('#aExp').value=(gcfg.exportadores||[]).join('\n');$('#aGrupo').value=gcfg.grupo||'';renderPermisos()}
+function renderPermisos(){const us=cfg.users.filter(u=>u.act!==false).sort((a,b)=>nat(a.nombre,b.nombre));
+ $('#aPerm').innerHTML=`<table class="mat"><thead><tr><th>Usuario</th>${PERMS_G.map(([,t])=>`<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>${us.map(u=>`<tr><td><b>${esc(u.nombre)}</b><br><span class="mini">${esc(u.usuario)}</span></td>${u.super?`<td colspan="${PERMS_G.length}" class="mini">Superusuario: todo</td>`:PERMS_G.map(([k])=>`<td><input type="checkbox" data-u="${esc(u.id)}" data-k="${k}"${permOf(u)[k]?' checked':''} aria-label="${esc(u.nombre)}"></td>`).join('')}</tr>`).join('')}</tbody></table>`}
 
 /* ================= DESPACHOS: cargue ================= */
 const newDraft=()=>({id:uid(),fecha:today(),veh:'camion',destino:localStorage.getItem('gui_dest')||'',exp:localStorage.getItem('gui_exp')||(gcfg.exportadores||[])[0]||'',items:[{finca:'',tipo:'',cant:''}],chofer:'',placa:'',cont:'',obs:''});
@@ -477,7 +483,7 @@ $('#xPrint').onclick=()=>print();
 /* ================= ajustes ================= */
 const lines=s=>[...new Set(s.split('\n').map(x=>x.trim()).filter(Boolean))];
 $('#aSave').onclick=async()=>{const t=lines($('#aTipos').value),de=lines($('#aDest').value);if(!t.length||!de.length){toast('Escriba al menos una marca y un destino');return}
- gcfg.tipos=t;gcfg.destinos=de;gcfg.exportadores=lines($('#aExp').value);gcfg.grupo=$('#aGrupo').value.trim();gcfg.u=Date.now();gcfg.dirty=1;await DB.put('kv',gcfg,'gcfg');fillLists();if(draft)renderItems();syncSoon(300);toast('Ajustes guardados')};
+ gcfg.tipos=t;gcfg.destinos=de;gcfg.exportadores=lines($('#aExp').value);gcfg.grupo=$('#aGrupo').value.trim();const pm={};document.querySelectorAll('#aPerm input[data-u]').forEach(c=>{(pm[c.dataset.u]=pm[c.dataset.u]||{})[c.dataset.k]=c.checked});gcfg.permisos=Object.assign({},gcfg.permisos||{},pm);gcfg.u=Date.now();gcfg.dirty=1;await DB.put('kv',gcfg,'gcfg');fillLists();if(draft)renderItems();syncSoon(300);toast('Ajustes guardados')};
 
 /* ================= sesión ================= */
 async function showLogin(){$('#login').classList.remove('hide');$('#lErr').textContent='';$('#lPass').value='';$('#lUser').value=localStorage.getItem('evl_lastUser')||'';setTimeout(()=>($('#lUser').value?$('#lPass'):$('#lUser')).focus(),50)}
@@ -491,7 +497,8 @@ $('#loginForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#lErr').t
    else{try{await pullCfg()}catch(x){}}
    u=await checkLocal(usuario,pw)}
   if(!u)return err(navigator.onLine||cfg.users.length?'Usuario o contraseña incorrectos':'Sin internet: la primera vez necesita señal.');
-  if(!u.super&&!(u.perms&&(u.perms.despachos||u.perms.guias||u.perms.alicuotas)))return err('Su usuario no tiene permiso para esta app. Pida a un superusuario que lo active.');
+  if(!tienePerm(u)&&navigator.onLine&&dbxOn()){try{await syncGcfg()}catch(x){}}
+  if(!tienePerm(u))return err('Su usuario no tiene permiso para esta app. Pida a un superusuario que lo active.');
   enter(u)}
  finally{$('#lBtn').disabled=false;$('#lBtn').textContent='Entrar'}};
 function enter(u){me=u;localStorage.setItem('gui_sess',u.id);localStorage.setItem('evl_lastUser',u.usuario);$('#login').classList.add('hide');applyMe();route();syncSoon(800)}

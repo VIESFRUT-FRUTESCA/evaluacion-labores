@@ -1,4 +1,4 @@
-/* Guías de despacho: usa el diseño de ../app.css y agrega solo lo propio */
+/* Despachos y alícuotas: usa base.css (copia propia) y agrega solo lo propio */
 .lbl{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
 .seg button{min-height:44px;padding:8px 16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer;flex:1}
 .seg button.sel{color:#fff}
