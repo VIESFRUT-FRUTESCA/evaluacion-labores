@@ -16,6 +16,13 @@
 </head>
 <body>
 <header class="mbar"><img src="icon.svg" alt=""><span><b>Viesfrut</b><small>Evaluación de labores</small></span><i class="mdot" id="mDot" title="Estado de conexión"></i></header>
+<button class="ubtn" id="uBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta"><span id="uIni"></span></button>
+<div class="umenu hide" id="uMenu" role="menu">
+ <div class="uhead"><b id="uName"></b><span id="uRole"></span></div>
+ <a href="#datos" id="uDatos" role="menuitem">Copias y Excel</a>
+ <button type="button" class="bInstall hide" role="menuitem">Instalar en el teléfono</button>
+ <button type="button" id="bLogout2" class="ulogout" role="menuitem">Cerrar sesión</button>
+</div>
 <div class="shell">
  <aside class="side" id="side">
   <div class="brand"><img src="icon.svg" alt=""><span><b>Viesfrut</b><small>Evaluación de labores</small></span></div>
@@ -42,7 +49,7 @@
  <section id="v-evaluar">
   <div id="evStart">
    <h1>Nueva evaluación</h1>
-   <p class="sub">Funciona sin internet. Al iniciar se registra el punto GPS de inicio y el recorrido hasta que finalice. <button class="btn sm" id="bLogout2">Cerrar sesión</button></p>
+   <p class="sub">Elija dónde y qué va a evaluar. Funciona también sin internet.</p>
    <div class="card grid g3">
     <label>Finca<select id="fFinca"></select></label>
     <label>Lote<select id="fLote"></select></label>
@@ -93,7 +100,7 @@
    <div class="mapbox" id="bigMap"></div>
    <div class="maplist card" id="mList"></div>
   </div>
-  <p class="mini">Verde: inicio de la evaluación. Rojo: fin. La línea es el recorrido del evaluador. Los cuadros amarillos son las fotos: tóquelos para verlas. Los lotes se colorean con la última nota de la semana. Con internet se ven también las evaluaciones de los demás teléfonos (desde Dropbox).</p>
+  <p class="maplegend"><span><i style="background:#16a34a"></i>Inicio</span><span><i style="background:#dc2626"></i>Fin</span><span><i style="background:#f2c12e;border-radius:3px"></i>Foto (tóquela)</span><span>Línea: recorrido</span></p>
  </section>
 
  <!-- HISTORIAL -->
@@ -127,28 +134,29 @@
 
  <!-- REPORTE -->
  <section id="v-reporte" class="hide">
-  <div class="row between"><div><h1>Reporte de evaluaciones</h1><p class="sub" id="rpSub"></p></div><div class="row noprint"><button class="btn pri" id="bPrintRep">Imprimir reporte</button><button class="btn" id="bPrintDet">Imprimir evaluaciones con fotos</button></div></div>
-  <div class="card grid g7 noprint" id="rpFil">
+  <div class="row between"><div><h1>Reporte de evaluaciones</h1><p class="sub" id="rpSub"></p></div><div class="row noprint"><button class="btn pri" id="bPrintRep">Imprimir</button><button class="btn" id="bPrintDet">Imprimir con fotos</button></div></div>
+  <details class="filbox noprint"><summary>Filtros <span class="mini" id="rpFilN"></span></summary><div class="grid g7" id="rpFil">
    <label>Año<select id="ry"></select></label><label>Mes<select id="rm"></select></label><label>Trimestre<select id="rw"></select></label><label>Fecha<select id="rd"></select></label><label>Finca<select id="rf"></select></label><label>Evaluador<select id="ra"></select></label><label>Labor<select id="rl"></select></label>
    <div class="row" style="align-self:end"><button class="btn" id="rClear">Limpiar</button></div>
-  </div>
+  </div></details>
   <p class="mini printonly" id="rpFilTxt"></p>
   <div class="legend" id="rpLeg"></div>
-  <nav class="rtabs noprint" id="rTabs"><button data-r="resumen" class="on">Resumen</button><button data-r="lotes">Lotes <span id="rcL"></span></button><button data-r="trab">Trabajadores <span id="rcT"></span></button><button data-r="crit">Labores y criterios <span id="rcC"></span></button><button data-r="lista">Evaluaciones <span id="rcE"></span></button></nav>
+  <nav class="rtabs noprint" id="rTabs"><button data-r="resumen" class="on">Resumen</button><button data-r="reco">Recorridos <span id="rcR"></span></button><button data-r="lotes">Lotes <span id="rcL"></span></button><button data-r="trab">Trabajadores <span id="rcT"></span></button><button data-r="crit">Labores y criterios <span id="rcC"></span></button><button data-r="lista">Evaluaciones <span id="rcE"></span></button></nav>
   <div class="rv on" id="r-resumen">
    <div class="grid g3x">
-    <div class="card kpibig"><div class="mini">Puntaje promedio (de 100)</div><div class="kv" id="rpKv">—</div><div class="mini" id="rpKd"></div><div id="rpGauge"></div></div>
-    <div class="card"><h3>¿Cómo está el trabajo?</h3><p class="mini">Cada evaluación clasificada por su calificación.</p><div class="dist" id="rpDist"></div><div class="grid g5" id="rpBands" style="margin-top:10px"></div><div class="tiles" id="rpTiles"></div></div>
+    <div class="card kpibig"><div class="mini">Promedio (de 100)</div><div class="kv" id="rpKv">—</div><div class="mini" id="rpKd"></div><div id="rpGauge"></div></div>
+    <div class="card"><h3>¿Cómo está el trabajo?</h3><div class="dist" id="rpDist"></div><div class="grid g5" id="rpBands" style="margin-top:10px"></div><div class="tiles" id="rpTiles"></div></div>
    </div>
    <div class="grid g2">
     <div class="card"><h3>Puntaje por finca</h3><div id="rpFin" class="bars"></div></div>
-    <div class="card"><h3>Calificación por labor</h3><p class="mini">Las líneas marcan 75, 80 y 90.</p><div id="rpLab" class="bars refl"></div></div>
+    <div class="card"><h3>Calificación por labor</h3><div id="rpLab" class="bars refl"></div></div>
    </div>
-   <div class="card"><h3>Lo que más falla</h3><p class="mini">Criterios bajo el mínimo, como % de las veces que se evaluaron.</p><div id="rpFail" class="bars"></div></div>
-   <h2 class="h2">Rating individual por labor</h2>
+   <div class="card"><h3>Lo que más falla</h3><p class="mini">% de veces que el criterio quedó bajo el mínimo.</p><div id="rpFail" class="bars"></div></div>
+   <h2 class="h2">Calificación por persona y labor</h2>
    <div class="rates" id="rpRates"></div>
-   <div class="card"><h3>Hallazgos que requieren atención</h3><p class="mini">Evaluaciones bajo 90, de la peor a la mejor. Toque una para ver el detalle y las fotos.</p><div id="rpFind"></div></div>
+   <div class="card"><h3>Para atender</h3><p class="mini">Evaluaciones bajo 90. Toque una para ver fotos.</p><div id="rpFind"></div></div>
   </div>
+  <div class="rv" id="r-reco"><h2 class="h2 printonly">Recorridos del evaluador</h2><div id="rpReco"></div></div>
   <div class="rv" id="r-lotes"><h2 class="h2 printonly">Estado por lote</h2><div class="lotes" id="rpLotes"></div></div>
   <div class="rv" id="r-trab"><h2 class="h2 printonly">Trabajadores evaluados</h2><div class="scroll"><table class="stack" id="rpTrab"></table></div></div>
   <div class="rv" id="r-crit"><h2 class="h2 printonly">Labores y criterios</h2><div id="rpCrit"></div></div>
@@ -201,13 +209,13 @@
 
  <!-- RESPALDO -->
  <section id="v-datos" class="hide">
-  <h1>Respaldo y envío a oficina</h1>
-  <p class="sub">En campo todo queda guardado en el teléfono. Cuando tenga señal o llegue a la oficina, exporte el paquete y súbalo en el equipo de la oficina con Importar.</p>
+  <h1>Copias y Excel</h1>
+  <p class="sub">Todo se sube solo a la nube de la empresa. Aquí puede sacar copias o un Excel cuando lo necesite.</p>
   <div class="grid g3">
-   <div class="card"><h3>Exportar</h3><p class="mini" id="expInfo"></p><div class="col"><button class="btn pri" id="bExpAll">Paquete completo (con fotos y recorridos)</button><button class="btn" id="bExpNew">Solo lo no exportado</button><button class="btn" id="bExpGeo">Recorridos para Google Earth (GeoJSON)</button></div></div>
-   <div class="card"><h3>Importar</h3><p class="mini">Junta paquetes de varios evaluadores, o carga la configuración (usuarios, operarios, labores, fincas y mapas). Las evaluaciones repetidas no se duplican.</p><label class="btn file">Elegir archivo<input type="file" id="impFile" accept=".json" multiple></label></div>
-   <div class="card" id="cfgCard"><h3>Configuración para los teléfonos</h3><p class="mini">Exporta usuarios, permisos, operarios, labores, fincas y mapas. Impórtela en cada teléfono para que todos trabajen con lo mismo.</p><button class="btn pri" id="bExpCfg">Exportar configuración</button></div>
-   <div class="card" id="dbxCard"><h3>Dropbox (nube)</h3><p class="mini" id="dbxInfo"></p>
+   <div class="card"><h3>Sacar una copia</h3><p class="mini" id="expInfo"></p><div class="col"><button class="btn pri" id="bCsv2">Excel de evaluaciones</button><button class="btn" id="bExpAll">Copia completa (con fotos y recorridos)</button><button class="btn" id="bExpNew">Solo lo no exportado</button><button class="btn" id="bExpGeo">Recorridos para Google Earth (GeoJSON)</button></div></div>
+   <div class="card"><h3>Cargar una copia</h3><p class="mini">Las evaluaciones repetidas no se duplican.</p><label class="btn file">Elegir archivo<input type="file" id="impFile" accept=".json" multiple></label></div>
+   <div class="card" id="cfgCard"><h3>Copia de la configuración</h3><p class="mini">Usuarios, operarios, labores, fincas y mapas. Guárdela en un lugar privado.</p><button class="btn" id="bExpCfg">Descargar copia</button></div>
+   <div class="card" id="dbxCard"><h3>Nube de la empresa</h3><p class="mini" id="dbxInfo"></p>
     <div id="dbxSetup"><label>Clave de la app de Dropbox (App key)<input id="dbxKey" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
     <div class="row" style="margin-top:8px"><button class="btn pri" id="bDbx">Conectar Dropbox</button><button class="btn" id="bSync">Sincronizar ahora</button><button class="btn hide" id="bDbxOff">Desconectar</button></div></div>
    <div class="card"><h3>Este equipo</h3><p class="mini" id="storeInfo"></p><button class="btn" id="bPersist">Proteger datos del borrado automático</button></div>
@@ -239,6 +247,7 @@
   <div class="trust"><span>Funciona sin internet</span><span>Fotos y GPS</span><span>Respaldo en la nube</span></div>
  </form>
 </div>
+<dialog id="accdlg"><form id="accForm" method="dialog"><h3>Activar su usuario en el celular</h3><p class="mini">Confirme su contraseña una sola vez. Así, en cualquier celular o computador, solo tendrá que escribir su usuario y contraseña: todo lo demás se carga solo.</p><label>Contraseña<input type="password" id="accPw" autocomplete="current-password"></label><p class="lerr" id="accErr"></p><div class="row end"><button class="btn" value="cancel" formnovalidate>Ahora no</button><button class="btn pri" value="ok">Activar</button></div></form></dialog>
 <dialog id="udlg"><form id="uForm" method="dialog"></form></dialog>
 <dialog id="odlg"><form id="oForm" method="dialog"></form></dialog>
 <dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn danger hide" id="dlgDel">Borrar evaluación</button><button class="btn" id="dlgPrint">Imprimir</button><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
@@ -251,5 +260,6 @@
 <div id="printArea"></div>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
+
 </body>
 </html>

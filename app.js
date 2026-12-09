@@ -282,7 +282,7 @@ async function delFlush(){const q=(await DB.get('kv','delPend'))||[];while(q.len
 $('#dlgDel').onclick=()=>{if(dlgEv)delEval(dlgEv)};$('#dlgClose').onclick=()=>{$('#dlg').close();dlgUrls.forEach(URL.revokeObjectURL);dlgUrls=[]};
 const csv=()=>{const r=histRows();const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const h=['Fecha','Semana','Hora inicio','Hora fin','Finca','Lote','Labor','Operario','Evaluador','Nota','Promedio real','Calificacion','Bajo minimo','Observaciones','Accion correctiva','Recorrido m','Fotos','Lat inicio','Lng inicio','Lat fin','Lng fin'];
  return '﻿'+[h.join(';')].concat(r.map(e=>{const a=(e.track||[])[0]||[],b=(e.track||[]).slice(-1)[0]||[];return[e.fecha,e.sem,e.hora,e.t1?hhmm(e.t1):'',e.finca,e.lote,e.labor,e.op,e.evr,String(e.nota).replace('.',','),String(e.raw??'').replace('.',','),e.bandN,(e.fails||[]).join(' | '),e.obs,e.acc,e.dist,(e.fotos||[]).length,a[0],a[1],b[0],b[1]].map(q).join(';')})).join('\r\n')};
-$('#bCsv').onclick=()=>download('evaluaciones-'+today()+'.csv',csv(),'text/csv;charset=utf-8');
+$('#bCsv2').onclick=()=>$('#bCsv').click();$('#bCsv').onclick=()=>download('evaluaciones-'+today()+'.csv',csv(),'text/csv;charset=utf-8');
 
 /* ================= tablero ================= */
 function sample(){const out=[];const fs=Object.keys(cfg.fincas).slice(0,4);let s=11;const r=()=>(s=s*16807%2147483647)/2147483647;const d0=new Date();
@@ -413,7 +413,7 @@ let setupMode=false;
 async function showLogin(){$('#login').classList.remove('hide');$('#lErr').textContent='';$('#lPass').value='';$('#lPass2').value='';
  let hay=cfg.users.length>0,sinRed=false;
  if(!hay){try{const d=await accFetch();hay=!!(d&&d.c&&d.c.length)}catch(e){sinRed=true;hay=true}}
- setupMode=!hay;
+ setupMode=!hay&&!ACCESO_URL; // con la nube configurada nunca se vuelve a crear el primer usuario
  $('#lTitle').textContent=setupMode?'Crear superusuario':'Iniciar sesión';
  $('#lSub').textContent=setupMode?'Primera vez: este usuario tendrá acceso a todo y podrá crear los demás usuarios.':(!cfg.users.length?(sinRed?'Primera vez en este equipo: conéctese a internet para entrar. Después funciona sin señal.':'Entre con su usuario y contraseña. La primera vez en este equipo se descarga todo desde la nube.'):'Funciona sin internet una vez instalada.');
  $('#lNameW').classList.toggle('hide',!setupMode);$('#lPass2W').classList.toggle('hide',!setupMode);$('#lImp').classList.toggle('hide',!setupMode);
@@ -430,6 +430,7 @@ $('#loginForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#lErr').t
   if(!u&&navigator.onLine){ // usuario nuevo en este equipo o contraseña cambiada en otro: buscar en la nube
    if(!dbxOn()){err('');$('#lBtn').textContent='Conectando con la nube…';let d;try{d=await accFetch()}catch(x){return err('No se pudo llegar a la nube. Revise el internet e intente de nuevo.')}
     const id=await accId(usuario);const mine=d&&(d.c||[]).find(x=>x.id===id);const cr=mine&&await openFor(mine,pw);
+    if(!mine)return err(d&&d.c&&d.c.length?'Usuario o contraseña incorrectos':'Este usuario aún no está activado para otros equipos. Entre una vez en el computador donde ya trabaja y acepte «Activar su usuario en el celular».');
     if(!cr)return err('Usuario o contraseña incorrectos');cfg.dbx={key:cr.key,refresh:cr.refresh,desde:new Date().toISOString()};await DB.put('kv',cfg,'cfg')}
    $('#lBtn').textContent='Descargando datos…';
    try{await syncCfg();await DB.put('kv',cfg,'cfg');fillAll();await pullEvals();await DB.put('kv',cfg,'cfg')}catch(x){console.warn(x);return err('No se pudieron bajar los datos de la nube. Intente de nuevo.')}
@@ -438,11 +439,23 @@ $('#loginForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#lErr').t
   accRemember(u,pw).catch(()=>{});enter(u)}
  finally{$('#lBtn').disabled=false;if(!setupMode)$('#lBtn').textContent='Entrar'}};
 function enter(u){me=u;localStorage.setItem('evl_sess',u.id);localStorage.setItem('evl_lastUser',u.usuario);$('#login').classList.add('hide');applyMe();
- route();syncUI();syncSoon(1500);if(draft){location.hash='#evaluar';showRun();keepAwake(true);if(draft.evrId&&draft.evrId!==me.id)toast('Hay una evaluación en curso de otro usuario en este equipo')}}
+ route();syncUI();syncSoon(1500);setTimeout(accCheck,4000);if(draft){location.hash='#evaluar';showRun();keepAwake(true);if(draft.evrId&&draft.evrId!==me.id)toast('Hay una evaluación en curso de otro usuario en este equipo')}}
 function applyMe(){$('#meName').textContent=me.nombre;$('#meRole').textContent=me.super?'Superusuario':'Usuario';
+ $('#uName').textContent=me.nombre;$('#uRole').textContent=me.super?'Superusuario':'Usuario';$('#uIni').textContent=String(me.nombre||me.usuario||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();$('#uDatos').classList.toggle('hide',!can(VIEW_PERM.datos));$('#uBtn').classList.remove('hide');
  document.querySelectorAll('#nav a').forEach(a=>{const v=a.getAttribute('href').slice(1);a.classList.toggle('hide',!can(VIEW_PERM[v]))});
  $('#cfgCard').classList.toggle('hide',!me.super);fillAll()}
-const logout=()=>{if(draft){toast('Termine o descarte la evaluación en curso antes de salir');return}me=null;localStorage.removeItem('evl_sess');showLogin()};
+const uMenu=open=>{$('#uMenu').classList.toggle('hide',!open);$('#uBtn').setAttribute('aria-expanded',open)};
+$('#uBtn').onclick=e=>{e.stopPropagation();uMenu($('#uMenu').classList.contains('hide'))};
+document.addEventListener('click',e=>{if(!e.target.closest('#uMenu'))uMenu(false);else if(e.target.closest('a,button'))setTimeout(()=>uMenu(false),0)});
+/* Pide la contraseña una sola vez a quien ya tiene la sesión abierta y todavía no tiene su entrada de acceso en la nube */
+let accAsked=false;
+async function accCheck(){if(accAsked||!me||!dbxOn()||!navigator.onLine||!ACCESO_URL)return;accAsked=true;
+ if(localStorage.getItem('evl_acc_'+me.id+'_'+String(me.hash).slice(0,10)))return;
+ try{const d=await accFetch();const id=await accId(me.usuario);if((d.c||[]).some(x=>x.id===id)){localStorage.setItem('evl_acc_'+me.id+'_'+String(me.hash).slice(0,10),'1');return}}catch(e){accAsked=false;return}
+ $('#accErr').textContent='';$('#accPw').value='';$('#accdlg').showModal();setTimeout(()=>$('#accPw').focus(),50)}
+$('#accForm').onsubmit=async e=>{if(e.submitter&&e.submitter.value!=='ok')return;e.preventDefault();const u=await checkLocal(me.usuario,$('#accPw').value);
+ if(!u){$('#accErr').textContent='Contraseña incorrecta';return}await accRemember(u,$('#accPw').value);$('#accdlg').close();syncSoon(300);toast('Listo: ya puede entrar desde cualquier celular con su usuario y contraseña')};
+const logout=()=>{uMenu(false);if(draft){toast('Termine o descarte la evaluación en curso antes de salir');return}me=null;localStorage.removeItem('evl_sess');showLogin()};
 $('#bLogout').onclick=logout;$('#bLogout2').onclick=logout;
 $('#lImpFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const p=JSON.parse(await f.text());if(p.tipo!=='evaluaciones-config')throw 0;await applyConfig(p);toast('Configuración cargada: ya puede entrar');showLogin()}catch(err){$('#lErr').textContent='Ese archivo no es una configuración válida'}};
 async function applyConfig(p){const c=p.cfg||{};for(const k of ['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer'])if(c[k]!==undefined)cfg[k]=c[k];if(c.dbx&&c.dbx.refresh)cfg.dbx={key:c.dbx.key,refresh:c.dbx.refresh,desde:c.dbx.desde};if(p.lotes){for(const [f,ls] of Object.entries(p.lotes))cfg.fincas[f]=[...new Set(ls.concat(cfg.fincas[f]||[]))].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}))}if(p.opsMerge){for(const o of p.opsMerge)if(!cfg.ops.some(x=>String(x.cod).toLowerCase()===String(o.cod).toLowerCase()&&o.cod))cfg.ops.push(o)}await saveCfg();fillAll()}
@@ -617,6 +630,12 @@ function reporte(){const all=repData();rOpts(all);const D=rfilt(all);const rated
  $('#rpCrit').innerHTML=lab.length?lab.slice().sort((a,b)=>b.a.length-a.a.length).map(o=>{const m={};o.a.forEach(r=>r.items.forEach(([n,s])=>{(m[n]=m[n]||{ok:0,no:0,s:[]});s>=minPass()?m[n].ok++:m[n].no++;m[n].s.push(s)}));
   return `<div class="card"><div class="row between" style="margin:0 0 8px"><h3 style="margin:0">${esc(o.n)}</h3>${chipK(bk(o.av),o.av==null?'Sin calificar':P1(o.av)+' · '+(bandOf(o.av)||{n:''}).n)}<span class="mini">${o.a.length} evaluaciones</span></div><div class="bars">${Object.entries(m).map(([n,c])=>`<div class="r"><span>${esc(n)} <span class="mini">· prom. ${Math.round(avg(c.s))}</span></span><div class="t" style="display:flex"><span style="width:${c.ok/(c.ok+c.no)*100}%;background:var(--b2)"></span><span style="width:${c.no/(c.ok+c.no)*100}%;background:var(--b4)"></span></div><span class="v">${Math.round(c.ok/(c.ok+c.no)*100)}%</span></div>`).join('')}</div></div>`}).join('')+'<p class="mini">Verde: veces que el criterio llegó al mínimo ('+minPass()+'). Rojo: veces que quedó por debajo. El número es el % que cumplió.</p>':'<p class="mini">Sin labores con estos filtros.</p>';
  $('#rpList').innerHTML=evTable(D,true);
+ // recorridos del evaluador por finca
+ const RP=['#2563eb','#9333ea','#ea580c','#0891b2','#be185d','#4d7c0f','#b45309','#0f766e'];
+ const conTr=D.filter(r=>(r.e.track||[]).length>1).sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora));const porF={};conTr.forEach(r=>(porF[r.finca]=porF[r.finca]||[]).push(r));
+ const FR=Object.keys(porF).sort();$('#rcR').textContent=conTr.length;
+ $('#rpReco').innerHTML=FR.length?(conTr.length>25*FR.length?'<p class="mini noprint">Se muestran los 25 recorridos más recientes por finca. Use el filtro Fecha para ver un día.</p>':'')+FR.map((F,fi)=>{const L=porF[F].slice(0,25);return `<div class="card reco"><div class="row between" style="margin:0 0 8px"><h3 style="margin:0">${esc(F)}</h3><span class="mini">${L.length} recorridos · ${fmtM(L.reduce((s,r)=>s+(r.e.dist||0),0))}</span></div><div class="mapbox noprint" id="rmap${fi}"></div><div class="printonly">${staticMap(cfg.geo[F]||null,L.map((r,i)=>({pts:r.e.track,color:RP[i%RP.length]})),[],700,360)}</div><div class="recol">${L.map((r,i)=>`<button type="button" class="rl" data-id="${esc(r.id)}"><i style="background:${RP[i%RP.length]}"></i><span><b>${esc(r.evr)}</b> · ${esc(r.labor)} · ${esc(r.lote)}<br><span class="mini">${esc(fdl(r.fecha))} ${esc(r.hora)}${r.e.t1?'–'+hhmm(r.e.t1):''} · ${fmtM(r.e.dist||0)} · ${esc(r.trab)}</span></span>${chipK(r.band,r.pct==null?'S/C':Math.round(r.pct)+'%')}</button>`).join('')}</div></div>`}).join('')+'<p class="maplegend"><span><i style="background:#16a34a"></i>Inicio</span><span><i style="background:#dc2626"></i>Fin</span><span><i style="background:#f2c12e;border-radius:3px"></i>Foto</span><span>Cada color es un recorrido</span></p>':'<p class="mini">No hay recorridos GPS con estos filtros.</p>';
+ if(rTab==='reco')requestAnimationFrame(()=>FR.forEach((F,fi)=>{const L=porF[F].slice(0,25);const mv=MapView($('#rmap'+fi));mv.set({fc:cfg.geo[F]||null,tracks:L.map((r,i)=>({pts:r.e.track,color:RP[i%RP.length]})),pins:[]},true);photoPins(L.map(r=>r.e)).then(p=>mv.set({pins:p}))}));
  $('#rcL').textContent=L.length;$('#rcT').textContent=W.length;$('#rcC').textContent=lab.length;$('#rcE').textContent=D.length;
  document.querySelectorAll('#rTabs button').forEach(b=>b.classList.toggle('on',b.dataset.r===rTab));document.querySelectorAll('#v-reporte .rv').forEach(s=>s.classList.toggle('on',s.id==='r-'+rTab));
  window.__rep=D}
@@ -636,7 +655,7 @@ $('#bPrintRep').onclick=()=>window.print();
 $('#bPrintDet').onclick=()=>{const L=(window.__rep||[]).map(r=>r.e);if(!L.length){toast('No hay evaluaciones con estos filtros');return}if(L.length>40&&!confirm(`Se imprimirán ${L.length} evaluaciones con sus fotos. ¿Continuar?`))return;printEvals(L.sort((a,b)=>a.t0-b.t0))};
 
 /* ================= impresión de evaluaciones (con mapa del recorrido y fotos) ================= */
-function staticMap(fc,track,pins,W,H){W=W||700;H=H||300;const tr=(track||[]).map(p=>[p[1],p[0]]),pn=(pins||[]).filter(p=>p.lat!=null).map(p=>[p.lng,p.lat]);
+function staticMap(fc,track,pins,W,H){W=W||700;H=H||300;const trs=(track&&track.length&&track[0]&&track[0].pts?track:[{pts:track||[],color:'#2563eb'}]).map(o=>({c:o.color||'#2563eb',p:(o.pts||[]).map(p=>[p[1],p[0]])}));const tr=trs.flatMap(o=>o.p),pn=(pins||[]).filter(p=>p.lat!=null).map(p=>[p.lng,p.lat]);
  const all=tr.concat(pn);let lat0=all.length?all[0][1]:0;const lots=[];if(fc)fc.features.forEach(f=>ringsOf(f.geometry).forEach(p=>lots.push({n:f.properties.sioma_label||f.properties.name,r:p})));
  if(!all.length&&lots.length)lat0=lots[0].r[0][0][1];if(!all.length&&!lots.length)return '';
  const P=(lng,lat)=>[lng*Math.cos(lat0*Math.PI/180)*111320,-lat*110540];let b=[Infinity,Infinity,-Infinity,-Infinity];const add=c=>{const[x,y]=P(c[0],c[1]);b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)]};
@@ -644,7 +663,7 @@ function staticMap(fc,track,pins,W,H){W=W||700;H=H||300;const tr=(track||[]).map
  const S=c=>{const[x,y]=P(c[0],c[1]);return[((x-cx)*k+W/2).toFixed(1),((y-cy)*k+H/2).toFixed(1)]};let g='';
  lots.forEach(l=>{const d=l.r.map(ring=>'M'+ring.map(c=>S(c).join(',')).join('L')+'Z').join('');g+=`<path d="${d}" fill="#cfe0cc" fill-opacity=".8" stroke="#2d5a3c" stroke-width="1" fill-rule="evenodd"/>`;
   const o=l.r[0];let sx=0,sy=0;o.forEach(c=>{const s=S(c);sx+=+s[0];sy+=+s[1]});sx/=o.length;sy/=o.length;if(sx>0&&sx<W&&sy>0&&sy<H)g+=`<text x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" font-size="11" text-anchor="middle" fill="#1f3326" font-weight="600">${esc(String(l.n).replace(/^.*?\b(L\d+V?)$/,'$1'))}</text>`});
- if(tr.length){g+=`<polyline points="${tr.map(c=>S(c).join(',')).join(' ')}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;const a=S(tr[0]),z=S(tr[tr.length-1]);g+=`<circle cx="${a[0]}" cy="${a[1]}" r="7" fill="#16a34a" stroke="#fff" stroke-width="2"/><circle cx="${z[0]}" cy="${z[1]}" r="7" fill="#dc2626" stroke="#fff" stroke-width="2"/>`}
+ trs.forEach(o=>{if(!o.p.length)return;g+=`<polyline points="${o.p.map(c=>S(c).join(',')).join(' ')}" fill="none" stroke="${o.c}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;const a=S(o.p[0]),z=S(o.p[o.p.length-1]);g+=`<circle cx="${a[0]}" cy="${a[1]}" r="7" fill="#16a34a" stroke="#fff" stroke-width="2"/><circle cx="${z[0]}" cy="${z[1]}" r="7" fill="#dc2626" stroke="#fff" stroke-width="2"/>`});
  (pins||[]).forEach((p,i)=>{if(p.lat==null)return;const q=S([p.lng,p.lat]);g+=`<rect x="${q[0]-8}" y="${q[1]-8}" width="16" height="16" rx="3" fill="#f2c12e" stroke="#1f2937"/><text x="${q[0]}" y="${+q[1]+4}" font-size="10" text-anchor="middle" font-weight="700" fill="#1f2937">${i+1}</text>`});
  return `<svg class="smap" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" fill="#eef3ec"/>${g}</svg>`}
 let printUrls=[];
@@ -682,7 +701,7 @@ addEventListener('hashchange',route);
 
 (async()=>{await load();await dbxReturn();$('#fFecha').value=today();instUI();syncUI();
  netUp();gpsOn();const sid=localStorage.getItem('evl_sess');const u=sid&&cfg.users.find(x=>x.id===sid&&x.act!==false);
- if(u){me=u;$('#login').classList.add('hide');applyMe();const lf=localStorage.getItem('evl_finca');if(cfg.fincas[lf]&&myFincas().includes(lf)){$('#fFinca').value=lf;fillLotes()}route()}else showLogin();
+ if(u){me=u;$('#login').classList.add('hide');applyMe();setTimeout(accCheck,4000);const lf=localStorage.getItem('evl_finca');if(cfg.fincas[lf]&&myFincas().includes(lf)){$('#fFinca').value=lf;fillLotes()}route()}else showLogin();
  if(draft&&me){location.hash='#evaluar';showRun();keepAwake(true);toast('Se recuperó la evaluación en curso')}
  if(me)syncSoon(2500);
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

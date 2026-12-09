@@ -315,3 +315,71 @@ main>section{animation:sube .35s cubic-bezier(.2,.8,.2,1) both}
 }
 }
 @media print{.mbar{display:none!important}}
+
+/* ================= Tipografía más liviana, menú de usuario, leyendas y recorridos ================= */
+.ubtn,.umenu{display:none}
+.maplegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mut);margin:8px 0}
+.maplegend span{display:inline-flex;align-items:center;gap:5px}
+.maplegend i{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.recol{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:6px;margin-top:10px}
+.rl{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:8px 10px;cursor:pointer;font-size:13px;break-inside:avoid}
+.rl>i{width:12px;height:12px;border-radius:50%;flex:none}
+.rl>span:first-of-type{flex:1}
+.rl .chip{font-size:12px;padding:2px 8px}
+.reco .mapbox{height:min(55vh,460px)}
+.reco .smap{margin-top:4px}
+@media screen{
+ body{font-size:15px}
+ h1{font-size:clamp(20px,2.2vw,26px);margin-bottom:2px}
+ h3{font-size:15px}
+ .h2{font-size:17px}
+ .sub{font-size:13.5px;margin-bottom:12px}
+ .mini{font-size:12.5px}
+ label{font-size:13px;color:var(--mut)}
+ label>input,label>select,label>textarea{color:var(--ink)}
+ .card{padding:14px}
+ .btn{font-size:15px}
+ .btn.big{font-size:16px;min-height:52px}
+ .btn.sm{font-size:13px}
+ .gpsline{font-size:13px;margin:8px 0}
+ .kpibig .kv{font-size:42px}
+ .kpi b{font-size:24px}
+ .tiles b{font-size:20px}
+ .lote .pv{font-size:22px}
+ .dial b{font-size:40px}
+ .rtabs button{font-size:14px;padding:8px 10px}
+ th{font-size:12.5px}
+ .filbox{background:var(--pan);border:1px solid var(--line);border-radius:18px;margin-bottom:12px;box-shadow:var(--sh1)}
+ .filbox>summary{cursor:pointer;padding:12px 16px;font-weight:700;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px}
+ .filbox>summary::-webkit-details-marker{display:none}
+ .filbox>summary::before{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+ .filbox[open]>summary::before{transform:rotate(45deg)}
+ .filbox>.grid{padding:0 16px 14px}
+ /* botón flotante de cuenta */
+ .ubtn{display:grid;place-items:center;position:fixed;z-index:30;top:max(10px,env(safe-area-inset-top));right:14px;width:40px;height:40px;border-radius:50%;border:0;cursor:pointer;color:#fff;font-weight:800;font-size:14px;background:var(--grad);box-shadow:0 6px 16px rgba(47,107,34,.4),0 0 0 3px light-dark(#fff,#0c130e)}
+ .ubtn.hide{display:none}
+ .umenu{display:flex;flex-direction:column;position:fixed;z-index:31;top:calc(max(10px,env(safe-area-inset-top)) + 48px);right:12px;min-width:220px;background:var(--pan);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh3);padding:6px;animation:sube .18s ease both}
+ .umenu.hide{display:none}
+ .uhead{padding:10px 12px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+ .uhead b{display:block;font-size:14px}.uhead span{font-size:12px;color:var(--mut)}
+ .umenu a,.umenu button{display:block;width:100%;text-align:left;padding:11px 12px;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:600;border-radius:12px;text-decoration:none;cursor:pointer}
+ .umenu a:hover,.umenu button:hover{background:light-dark(#eef4e6,#1c2a20)}
+ .umenu .ulogout{color:var(--b4)}
+ .umenu .bInstall.hide,.umenu a.hide{display:none}
+}
+@media screen and (min-width:901px){.ubtn{top:16px;right:20px}.umenu{top:64px;right:18px}}
+@media screen and (max-width:900px){
+ .mdot{margin-right:50px}
+ .mbar b{font-size:16px}
+ .mbar small{font-size:11px}
+ h1{font-size:20px}
+ #nav a[href="#datos"]{display:none}
+ #nav a{font-size:10px;min-height:50px}
+ #nav a svg{width:19px;height:19px}
+ main>section>.row.between{gap:8px}
+ #v-reporte .row.noprint .btn{min-height:38px;padding:6px 12px;font-size:13px}
+ .reco .mapbox{height:52vh}
+}
+@media print{.ubtn,.umenu,.maplegend.noprint{display:none!important}.filbox{display:none!important}.reco{border:0;padding:0}.recol{grid-template-columns:1fr 1fr}.rl{border-color:#ccc}}
+
+@media screen and (min-width:901px){.ubtn,.umenu{display:none!important}}
