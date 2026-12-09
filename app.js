@@ -214,7 +214,7 @@ function renderCrits(){const t=tplOf(draft.tpl);if(!t)return;
   else ctl=`<input data-c="${c.id}" value="${v==null?'':esc(v)}" aria-label="${esc(c.n)}">`;
   const rango=c.t==='num'&&(c.min!=null||c.max!=null)?` · aceptable ${c.min??'…'} a ${c.max??'…'}`:'';
   return `<div class="crit"><div class="ch"><div><div class="cn">${esc(c.n)}${c.cr?'<span class="tag">Crítico</span>':''}</div><div class="cm">${c.p?'Peso '+c.p:'Sin peso'}${c.ob?'':' · opcional'}${rango}</div></div><span data-chip="${c.id}">${c.t==='txt'||(c.t==='num'&&sc==null)?'':chipHtml(bandOf(sc))}</span></div>${ctl}</div>`}).join('')+'</div>';score()}
-function setAns(id,v){draft.ans[id]=v;saveDraftSoon();const t=tplOf(draft.tpl),c=t.crits.find(x=>x.id===id);const ch=document.querySelector(`[data-chip="${id}"]`);if(ch&&c)ch.innerHTML=chipHtml(bandOf(critScore(c,v)));score()}
+function setAns(id,v){draft.ans[id]=v;saveDraftSoon();const t=tplOf(draft.tpl),c=t&&t.crits.find(x=>x.id===id);const ch=document.querySelector(`[data-chip="${id}"]`);if(ch&&c)ch.innerHTML=chipHtml(bandOf(critScore(c,v)));score()}
 $('#crits').addEventListener('input',e=>{const i=e.target.closest('input[data-c]');if(!i)return;let v=i.value;if(i.type==='range'||(i.type==='number'&&i.closest('.pct'))){if(v!=='')v=String(Math.max(0,Math.min(100,Math.round(Number(v)))));i.closest('.pct').querySelectorAll('input').forEach(o=>{if(o!==i)o.value=v===''?(o.type==='range'?0:''):v})}setAns(i.dataset.c,v)});
 $('#crits').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;if(b.dataset.q!==undefined){const w=b.closest('.crit');w.querySelectorAll('.pct input').forEach(o=>o.value=b.dataset.q);setAns(b.dataset.c,b.dataset.q);return}
  draft.ans[b.dataset.c]=draft.ans[b.dataset.c]===b.dataset.v?undefined:b.dataset.v;saveDraftSoon();renderCrits()});
@@ -363,7 +363,7 @@ $('#tpls').addEventListener('change',e=>{const box=e.target.closest('[data-t]');
  if(f==='p')c.p=Number(v)||0;else if(f==='min'||f==='max')c[f]=v===''?null:Number(v);else if(f==='op')c.op=v.split(',').map(s=>s.trim()).filter(Boolean);else c[f]=v;if(f==='t'){if(v==='opc'&&!c.op)c.op=['Bien','Regular','Mal'];plantillas()}});
 $('#tpls').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const box=b.closest('[data-t]');const t=cfg.tpls[box.dataset.t];const a=b.dataset.a;
  if(a==='add')t.crits.push({id:'c'+uid(),n:'Nuevo criterio',t:'pct',p:10,ob:true,cr:false});if(a==='rm')t.crits.splice(b.closest('[data-c]').dataset.c,1);
- if(a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Pulse otra vez';return}cfg.tpls.splice(box.dataset.t,1)}plantillas()});
+ if(a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro? Pulse otra vez';return}const q=cfg.tpls.splice(box.dataset.t,1)[0];if(q)cfg.quitadas=[...new Set((cfg.quitadas||[]).concat(q.id))]}plantillas()});
 $('#bNewTpl').onclick=()=>{const src=tplOf($('#dupFrom').value);const crits=src?src.crits.map(c=>Object.assign(deep(c),{id:'c'+uid()})):[{id:'c'+uid(),n:'Primer criterio',t:'pct',p:50,ob:true,cr:false},{id:'c'+uid(),n:'Segundo criterio',t:'pct',p:50,ob:true,cr:false}];
  cfg.tpls.push({id:'t-'+uid(),nombre:src?src.nombre+' (copia)':'Nueva labor',hex:src?src.hex:'#1d5c3a',crits});plantillas();const last=$('#tpls').lastElementChild;if(last){last.scrollIntoView({block:'center'});const i=last.querySelector('[data-k=nombre]');i.focus();i.select()}toast('Escriba el nombre de la labor y pulse Guardar')};
 $('#bSaveTpl').onclick=async()=>{await saveCfg();fillAll();toast('Plantillas y rangos guardados')};
@@ -557,7 +557,7 @@ async function dbxFetch(url,opt){const r=await fetch(url,{method:'POST',body:opt
 const dbxRpc=(ep,body)=>dbxFetch('https://api.dropboxapi.com/2/'+ep,{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
 const dbxUp=(path,data)=>dbxFetch('https://content.dropboxapi.com/2/files/upload',{headers:{'Content-Type':'application/octet-stream','Dropbox-API-Arg':hdrJson({path,mode:'overwrite',mute:true})},body:data}).then(r=>r.json());
 const dbxDown=path=>dbxFetch('https://content.dropboxapi.com/2/files/download',{headers:{'Dropbox-API-Arg':hdrJson({path})}});
-const SHARED=['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer','borradas'];
+const SHARED=['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer','borradas','quitadas'];
 const sharedCfg=()=>{const o={};SHARED.forEach(k=>o[k]=cfg[k]);return o};
 const sha=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
 const canEditCfg=()=>!!me&&(me.super||can('operarios')||can('labores')||can('fincas'));
@@ -573,7 +573,9 @@ async function syncCfg(force){const d=cfg.dbx,P='/config/configuracion.json';con
   const remote=await (await dbxDown(P)).json();const byId=(r,l)=>{const ids=new Set((r||[]).map(x=>x.id));return (r||[]).concat((l||[]).filter(x=>!ids.has(x.id)))};
   ['tpls','ops','users'].forEach(k=>{if(remote[k])cfg[k]=byId(remote[k],cfg[k])});
   ['fincas','geo'].forEach(k=>{if(remote[k])cfg[k]=Object.assign({},cfg[k],remote[k])});
-  if(remote.borradas)cfg.borradas=byId(remote.borradas,cfg.borradas);['bands','zeroCrit'].forEach(k=>{if(remote[k]!==undefined)cfg[k]=remote[k]});
+  if(remote.borradas)cfg.borradas=byId(remote.borradas,cfg.borradas);
+  /* Labores, operarios o usuarios quitados en otro equipo no vuelven a aparecer. */
+  const q=new Set((remote.quitadas||[]).concat(cfg.quitadas||[]));cfg.quitadas=[...q];['tpls','ops','users'].forEach(k=>{cfg[k]=(cfg[k]||[]).filter(x=>!q.has(x.id))});['bands','zeroCrit'].forEach(k=>{if(remote[k]!==undefined)cfg[k]=remote[k]});
   if(remote.geoVer)cfg.geoVer=remote.geoVer;if(me)me=cfg.users.find(u=>u.id===me.id)||me;
   const h2=await sha(JSON.stringify(sharedCfg()));const r=await dbxUp(P,new Blob([JSON.stringify(sharedCfg())],{type:'application/json'}));d.cfgRev=r.rev;d.cfgHash=h2;return 'down'}
  if(changed&&canEditCfg()){const r=await dbxUp(P,new Blob([JSON.stringify(sharedCfg())],{type:'application/json'}));d.cfgRev=r.rev;d.cfgHash=h;return 'up'}
