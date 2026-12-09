@@ -2,7 +2,7 @@
 /* Viesfrut · Despachos y alícuotas.
    DESPACHOS — Cargue: fotos del camión o contenedor + cajas por finca y marca, puerto de destino, chofer, placa y contenedor → grupo de WhatsApp.
                Guías: la oficina hace la guía, sube su foto y «OK, enviar» → se cierra y se envía al mismo grupo.
-   ALÍCUOTAS — Guía Palmar: foto de la guía de materiales que llega a la finca; se leen los ítems Palmar y sus cantidades.
+   ALÍCUOTAS — Guía: foto de la guía de materiales que llega a la finca (de cualquier exportadora); se leen ítems, cantidades, N° y fecha.
                Corte: cajas por marca que cortó cada finca → alícuota de materiales (receta Palmar).
                Saldos: recibido − alícuota por finca. Consolidado por día y por semana (superusuario).
    Misma nube (Dropbox, app «Evaluaciones Campo») y mismos usuarios que Evaluación de labores. */
@@ -54,7 +54,9 @@ let gcfg={tv:3,tipos:MARCAS.slice(),destinos:PUERTOS.slice(),exportadores:['COME
 const D={guias:[],palmar:[],cortes:[]};
 let me=null,draft=null,pDraft=null,kDraft=null;
 const saveCfg=()=>DB.put('kv',cfg,'cfg');
-const fincasAll=()=>Object.keys(cfg.fincas||{}).sort(nat);
+/* Las 9 fincas de Viesfrut (Frutesca es la de San Juan 2); se suman las que se creen en Evaluación de labores. */
+const FINCAS_BASE=['Finca Paulita','Fruta De Pan','Frutesca','Hacienda Porvenir','Hda San Juan 2','Hda San Juan 3','Maria Auxiliadora','Previsora 1-2','Previsora 3'];
+const fincasAll=()=>[...new Set(FINCAS_BASE.concat(Object.keys(cfg.fincas||{})))].sort(nat);
 const myFincas=()=>{const a=fincasAll();return me&&!me.super&&(me.fincas||[]).length?a.filter(f=>me.fincas.includes(f)):a};
 
 /* ================= usuarios y permisos ================= */
@@ -106,12 +108,12 @@ function migrate(){if(!gcfg.exportadores)gcfg.exportadores=['COMERSUR'];if(!gcfg
  if((gcfg.tv||0)<3&&!(gcfg.destinos||[]).length)gcfg.destinos=PUERTOS.slice();gcfg.tv=3}
 
 /* ================= colecciones en Dropbox ================= */
-/* Despacho: /guias/datos/AAAA-MM/<id>.json · Guía Palmar: /alicuotas/palmar/… · Corte: /alicuotas/cortes/…  (fotos aparte) */
+/* Despacho: /guias/datos/AAAA-MM/<id>.json · Guía de materiales: /alicuotas/guias/… · Corte: /alicuotas/cortes/…  (fotos aparte) */
 const COLS={
  guias:{store:'guias',dir:'/guias/datos',fdir:g=>`/guias/fotos/${g.fecha.slice(0,7)}/${safeName(`${g.fecha} ${String(g.hora||'').replace(':','h')} ${g.destino} - ${g.placa} (${g.cod})`)}`},
- palmar:{store:'docs',dir:'/alicuotas/palmar',fdir:d=>`/alicuotas/fotos/${d.fecha.slice(0,7)}/${safeName(`${d.fecha} ${d.finca} - Guia Palmar ${d.num||''} (${d.id.slice(-4)})`)}`},
+ palmar:{store:'docs',dir:'/alicuotas/guias',fdir:d=>`/alicuotas/fotos/${d.fecha.slice(0,7)}/${safeName(`${d.fecha} ${d.finca} - Guia ${d.exp||''} ${d.num||''} (${d.id.slice(-4)})`)}`},
  cortes:{store:'docs',dir:'/alicuotas/cortes',fdir:null}};
-const FNAME={carga:'Cargue',guia:'Guia',palmar:'Guia Palmar'};
+const FNAME={carga:'Cargue',guia:'Guia',palmar:'Guia'};
 async function saveDoc(col,d){d.col=col;d.u=Date.now();d.sync=0;await DB.put(COLS[col].store,d);D[col]=D[col].filter(x=>x.id!==d.id).concat(d);syncSoon(400)}
 async function pushDoc(col,d){const C=COLS[col];const fs=(await DB.byG(d.id)).sort((a,b)=>a.t-b.t);const meta=[];const n={};
  for(const f of fs){n[f.k]=(n[f.k]||0)+1;if(!f.path&&C.fdir){const ext=f.type==='application/pdf'?'pdf':'jpg';const r=await dbxUp(`${C.fdir(d)}/${FNAME[f.k]||'Foto'} ${pad(n[f.k])}.${ext}`,f.blob);f.path=r.path_display||r.path_lower;await DB.put('fotos',f)}
@@ -305,20 +307,20 @@ const saldoAl=(finca,fecha)=>{const m=movs(finca,null,fecha);return addTo(Object
 const lineasCon=(...objs)=>ALI.lineas.filter(l=>objs.some(o=>Math.abs(o[l.k]||0)>1e-9));
 const cls=v=>v<-1e-9?'neg':v>1e-9?'pos':'';
 
-/* ================= ALÍCUOTAS: guía Palmar ================= */
-const newPal=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca')||myFincas()[0]||'',num:'',items:[],obs:''});
+/* ================= ALÍCUOTAS: guía de materiales (cualquier exportadora; internamente «palmar») ================= */
+const newPal=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca')||myFincas()[0]||'',exp:localStorage.getItem('ali_exp')||(gcfg.exportadores||[])[0]||'',num:'',items:[],obs:''});
 const savePal=()=>DB.put('kv',pDraft,'pdraft');
-function palForm(){fillLists();$('#pTit').textContent=pDraft.editing?'Guía Palmar (editar)':'Guía Palmar';$('#pFinca').value=pDraft.finca;$('#pFecha').value=pDraft.fecha;$('#pNum').value=pDraft.num;$('#pObs').value=pDraft.obs;$('#pErr').textContent='';$('#pOcrMsg').textContent='';
+function palForm(){fillLists();$('#pTit').textContent=pDraft.editing?'Guía (editar)':'Guía de materiales';$('#pExp').value=pDraft.exp||'';$('#pFinca').value=pDraft.finca;$('#pFecha').value=pDraft.fecha;$('#pNum').value=pDraft.num;$('#pObs').value=pDraft.obs;$('#pErr').textContent='';$('#pOcrMsg').textContent='';
  $('#pDel').classList.toggle('hide',!(pDraft.editing&&me&&me.super));renderPItems();renderPThumbs()}
 const linOpts=k=>ALI.lineas.map(l=>`<option value="${esc(l.k)}" ${l.k===k?'selected':''}>${esc(l.d)}${l.cod&&l.cod!=='Ver marca'?' · '+esc(l.cod):''}</option>`).join('');
 function renderPItems(){const it=pDraft.items;
- $('#pItems').innerHTML='<thead><tr><th>Material</th><th>Ítem Palmar</th><th class="n">Cantidad</th><th class="n">En finca</th><th></th></tr></thead><tbody>'+(it.length?it.map((i,n)=>{const l=LIN[i.k]||{};const f=i.f==null?1:+i.f;
+ $('#pItems').innerHTML='<thead><tr><th>Material</th><th>Ítem de la guía</th><th class="n">Cantidad</th><th class="n">En finca</th><th></th></tr></thead><tbody>'+(it.length?it.map((i,n)=>{const l=LIN[i.k]||{};const f=i.f==null?1:+i.f;
   return `<tr data-i="${n}"><td><select class="pk"><option value="">—</option>${linOpts(i.k)}</select></td><td><span class="ocr ${i.ocr?'warn':''}">${esc(i.code||'')} ${esc(i.d||'')}${i.ocr?' · revisar':''}</span></td><td class="n"><input class="q pq" type="number" inputmode="decimal" step="any" value="${esc(i.q)}"></td><td class="n">${f===0?'<span class="ocr">va con la tapa</span>':nq((+i.q||0)*f)+' '+esc(l.u||'')}</td><td><button type="button" class="btn sm px">×</button></td></tr>`}).join(''):'<tr><td colspan="5" class="mini">Tome la foto y toque «Leer valores», o agregue los materiales a mano.</td></tr>')+'</tbody>';
  const tot=recOf(pDraft);$('#pItems').insertAdjacentHTML('beforeend','<tfoot>'+lineasCon(tot).map(l=>`<tr><td colspan="3">${esc(l.d)}</td><td class="n">${nq(tot[l.k])} ${esc(l.u)}</td><td></td></tr>`).join('')+'</tfoot>')}
 $('#pItems').onchange=e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const i=pDraft.items[+r.dataset.i];if(e.target.classList.contains('pk')){i.k=e.target.value;if(!i.code)i.d='';}if(e.target.classList.contains('pq'))i.q=e.target.value;i.ocr=false;savePal();renderPItems()};
 $('#pItems').onclick=e=>{const b=e.target.closest('.px');if(!b)return;pDraft.items.splice(+b.closest('tr').dataset.i,1);savePal();renderPItems()};
 $('#pAdd').onclick=()=>{pDraft.items.push({k:'',code:'',d:'',q:'',f:1});savePal();renderPItems();setTimeout(()=>$('#pItems tbody tr:last-child select').focus(),30)};
-[['#pFinca','finca'],['#pFecha','fecha'],['#pNum','num'],['#pObs','obs']].forEach(([s,k])=>$(s).addEventListener('input',e=>{pDraft[k]=e.target.value;savePal()}));
+[['#pFinca','finca'],['#pExp','exp'],['#pFecha','fecha'],['#pNum','num'],['#pObs','obs']].forEach(([s,k])=>$(s).addEventListener('input',e=>{pDraft[k]=e.target.value;savePal()}));
 let pFotos=[];
 async function renderPThumbs(){pFotos=(await DB.byG(pDraft.id)).filter(f=>f.k==='palmar').sort((a,b)=>a.t-b.t);
  if(pDraft.editing&&!pFotos.length){const d=D.palmar.find(x=>x.id===pDraft.id);if(d)pFotos=await fotosOf(d,'palmar')}$('#pThumbs').innerHTML=thumbsHtml(pFotos,true)}
@@ -329,23 +331,29 @@ $('#pNew').onclick=async()=>{pDraft=newPal();await savePal();palForm()};
 $('#pForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#pErr').textContent=m};
  if(!pDraft.finca)return err('Elija la finca');if(!pDraft.items.some(i=>i.k&&+i.q))return err('Agregue al menos un material con cantidad');
  if(pDraft.items.some(i=>(+i.q)&&!i.k))return err('Hay filas sin material: elija el material o quítelas');
- const old=D.palmar.find(x=>x.id===pDraft.id);const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{fecha:pDraft.fecha,finca:pDraft.finca,num:pDraft.num.trim(),obs:pDraft.obs.trim(),items:pDraft.items.filter(i=>i.k&&+i.q).map(i=>({k:i.k,code:i.code||'',d:i.d||'',q:+i.q,f:i.f==null?1:+i.f})),id:pDraft.id});
- if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);await saveDoc('palmar',d);pDraft=newPal();await savePal();palForm();palList();toast('Guía Palmar guardada')};
+ const old=D.palmar.find(x=>x.id===pDraft.id);const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{fecha:pDraft.fecha,finca:pDraft.finca,exp:String(pDraft.exp||'').trim().toUpperCase(),num:pDraft.num.trim(),obs:pDraft.obs.trim(),items:pDraft.items.filter(i=>i.k&&+i.q).map(i=>({k:i.k,code:i.code||'',d:i.d||'',q:+i.q,f:i.f==null?1:+i.f})),id:pDraft.id});
+ if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);if(d.exp)localStorage.setItem('ali_exp',d.exp);await saveDoc('palmar',d);pDraft=newPal();await savePal();palForm();palList();toast('Guía guardada')};
 $('#pDel').onclick=e=>sureBtn(e.currentTarget,'¿Anular? Toque otra vez',async()=>{const d=D.palmar.find(x=>x.id===pDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('palmar',d)}pDraft=newPal();await savePal();palForm();palList();toast('Guía anulada')});
 function palList(){const L=D.palmar.filter(p=>myFincas().includes(p.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
- $('#pList').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>N° guía</th><th>Materiales</th><th>Registró</th></tr></thead><tbody>'+(L.map(p=>{const r=recOf(p);return `<tr data-id="${esc(p.id)}" class="${vivo(p)?'':'anul'}"><td data-l="Fecha">${fdl(p.fecha)}</td><td data-l="Finca"><b>${esc(p.finca)}</b></td><td data-l="Guía">${esc(p.num||'—')}${vivo(p)?'':' <span class="est anulada">Anulada</span>'}</td><td data-l="Materiales">${lineasCon(r).slice(0,4).map(l=>`${esc(l.d)} <b>${nq(r[l.k])}</b>`).join('<br>')}${lineasCon(r).length>4?`<br><span class="mini">+${lineasCon(r).length-4} más</span>`:''}</td><td data-l="Registró">${esc(p.usr||'')}${p.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`}).join('')||'<tr><td colspan="5" class="mini">Sin guías todavía</td></tr>')+'</tbody>'}
+ $('#pList').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Exportadora</th><th>N° guía</th><th>Materiales</th><th>Registró</th></tr></thead><tbody>'+(L.map(p=>{const r=recOf(p);return `<tr data-id="${esc(p.id)}" class="${vivo(p)?'':'anul'}"><td data-l="Fecha">${fdl(p.fecha)}</td><td data-l="Finca"><b>${esc(p.finca)}</b></td><td data-l="Exportadora">${esc(p.exp||'')}</td><td data-l="Guía">${esc(p.num||'—')}${vivo(p)?'':' <span class="est anulada">Anulada</span>'}</td><td data-l="Materiales">${lineasCon(r).slice(0,4).map(l=>`${esc(l.d)} <b>${nq(r[l.k])}</b>`).join('<br>')}${lineasCon(r).length>4?`<br><span class="mini">+${lineasCon(r).length-4} más</span>`:''}</td><td data-l="Registró">${esc(p.usr||'')}${p.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`}).join('')||'<tr><td colspan="6" class="mini">Sin guías todavía</td></tr>')+'</tbody>'}
 $('#pList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.palmar.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;
- pDraft={id:d.id,fecha:d.fecha,finca:d.finca,num:d.num||'',obs:d.obs||'',items:JSON.parse(JSON.stringify(d.items||[])),editing:true};await savePal();palForm();scrollTo({top:0,behavior:'smooth'})};
+ pDraft={id:d.id,fecha:d.fecha,finca:d.finca,exp:d.exp||'',num:d.num||'',obs:d.obs||'',items:JSON.parse(JSON.stringify(d.items||[])),editing:true};await savePal();palForm();scrollTo({top:0,behavior:'smooth'})};
 
 /* Lectura de la guía: en foto se reconoce el texto en el teléfono (Tesseract, se descarga la primera vez); en PDF se lee el texto.
-   Se buscan los códigos de ítem Palmar (14 dígitos) o la descripción, y la cantidad de esa línea. Siempre se revisa a mano. */
+   Se buscan los códigos de ítem (14 dígitos) o la descripción y la cantidad de esa línea; además el N° de guía (001302-000003129), la fecha,
+   la finca y la exportadora. Siempre se revisa a mano. */
 const loadJs=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('No se pudo descargar el lector'));document.head.appendChild(s)});
 async function textoPdf(blob){await loadJs('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:await blob.arrayBuffer()}).promise;let out='';
  for(let p=1;p<=pdf.numPages;p++){const tc=await (await pdf.getPage(p)).getTextContent();const rows={};tc.items.forEach(i=>{const y=Math.round(i.transform[5]/3);(rows[y]=rows[y]||[]).push(i)});
   out+=Object.keys(rows).sort((a,b)=>b-a).map(y=>rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(' ')).join('\n')+'\n'}return out}
+/* Antes de leer: la imagen se agranda (letra pequeña) y pasa a grises con más contraste. */
+async function paraLeer(blob){const img=await loadImg(blob);const s=Math.max(1,Math.min(3,2400/img.naturalWidth));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);
+ const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);return new Promise(r=>c.toBlob(r,'image/png'))}
+/* Dos pasadas: la normal (renglones de materiales) y una de texto suelto (recuadros de la cabecera: clave de acceso, N°, fecha). */
 async function textoFoto(blob){await loadJs('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
- const r=await Tesseract.recognize(blob,'spa',{logger:m=>{if(m.status==='recognizing text')$('#pOcrMsg').textContent=`Leyendo… ${Math.round(m.progress*100)}%`;else $('#pOcrMsg').textContent='Preparando lector…'}});return r.data.text}
+ const img=await paraLeer(blob);const w=await Tesseract.createWorker('spa',1,{logger:m=>{$('#pOcrMsg').textContent=m.status==='recognizing text'?`Leyendo… ${Math.round(m.progress*100)}%`:'Preparando lector…'}});
+ try{const a=(await w.recognize(img)).data.text;await w.setParameters({tessedit_pageseg_mode:'11'});const b=(await w.recognize(img)).data.text;return{items:a,cab:a+'\n'+b}}finally{await w.terminate()}}
 function pnum(s){s=String(s).replace(/[^\d.,]/g,'');if(!/\d/.test(s))return NaN;const c=s.lastIndexOf(','),d=s.lastIndexOf('.');
  if(c>-1&&d>-1){const dec=c>d?',':'.',th=dec===','?'.':',';s=s.split(th).join('').replace(',','.')}
  else if(c>-1||d>-1){const sep=c>-1?',':'.';const p=s.split(sep);s=(p.length>2||p[p.length-1].length===3)?p.join(''):p.join('.')}return parseFloat(s)}
@@ -360,11 +368,23 @@ function parseGuia(text){const found={};
   if(!nums.length)continue;const q=nums.filter(Number.isInteger).sort((a,b)=>b-a)[0]||Math.max(...nums);
   const it=found[code]||(found[code]={k:ALI.palmar[code].k,code,d:ALI.palmar[code].d,q:0,f:ALI.palmar[code].f,ocr:true});it.q+=q}
  return Object.values(found)}
+/* Datos de cabecera de una guía de remisión (formato SRI): N° 001302-000003129, fecha dd/mm/aaaa, finca y exportadora si aparecen. */
+function cabecera(txt){const c={},T=norm(txt);
+ /* Clave de acceso SRI (49 dígitos): ddmmaaaa + tipo (06 = guía de remisión) + RUC + ambiente + serie (6) + secuencial (9)… */
+ for(const l of txt.split('\n')){const m=l.replace(/\D/g,'').match(/(\d{2})(\d{2})(20\d{2})(0[1-7])\d{13}[12](\d{6})(\d{9})/);if(m){c.num=`${m[5]}-${m[6]}`;c.fclave=`${m[3]}-${m[2]}-${m[1]}`;break}}
+ if(!c.num){const n=txt.match(/\b(\d{3})\s*[-–]?\s*(\d{3})\s*[-–]\s*(\d{9})\b/);if(n)c.num=`${n[1]}${n[2]}-${n[3]}`}
+ if(!c.fecha){const f=txt.match(/\b(\d{2})\/(\d{2})\/(20\d{2})\b/);if(f)c.fecha=`${f[3]}-${f[2]}-${f[1]}`;else if(c.fclave)c.fecha=c.fclave}
+ const STOP=new Set(['hacienda','finca','hda','hcda','de','la','el','los','las']);
+ for(const fi of myFincas()){const t=norm(fi).split(/[^a-z0-9]+/).filter(w=>w&&!STOP.has(w));if(t.length&&t.every(w=>new RegExp('\\b'+w+'\\b').test(T))){c.finca=fi;break}}
+ for(const e of (gcfg.exportadores||[]))if(T.includes(norm(e))){c.exp=e;break}
+ if(!pDraft.num&&c.num)pDraft.num=c.num;if(c.fecha&&(!pDraft.num||pDraft.num===c.num))pDraft.fecha=c.fecha;if(c.finca)pDraft.finca=c.finca;if(c.exp)pDraft.exp=c.exp;return c}
+const cabTxt=c=>[c.num&&'N° '+c.num,c.fecha&&fdl(c.fecha),c.finca,c.exp].filter(Boolean).join(' · ');
 async function leerGuia(){if(!pFotos.length){toast('Primero tome la foto de la guía');return}if(!navigator.onLine){toast('La lectura necesita internet la primera vez');}
  $('#pLeer').disabled=true;let txt='';
- try{for(const f of pFotos)txt+=(f.type==='application/pdf'?await textoPdf(f.blob):await textoFoto(f.blob))+'\n';
-  const rows=parseGuia(txt);if(!rows.length){$('#pOcrMsg').textContent='No se reconocieron ítems Palmar: ingréselos a mano.';return}
-  const keep=pDraft.items.filter(i=>!i.ocr);pDraft.items=keep.concat(rows);await savePal();renderPItems();$('#pOcrMsg').textContent=`${rows.length} ítems leídos · revise las cantidades`}
+ let cabT='';
+ try{for(const f of pFotos){if(f.type==='application/pdf'){const t=await textoPdf(f.blob);txt+=t+'\n';cabT+=t+'\n'}else{const t=await textoFoto(f.blob);txt+=t.items+'\n';cabT+=t.cab+'\n'}}
+  const rows=parseGuia(txt);const cab=cabecera(cabT);const msg=cabTxt(cab);if(!rows.length){palForm();$('#pOcrMsg').textContent=(msg?msg+' · ':'')+'No se reconocieron materiales: ingréselos a mano.';return}
+  const keep=pDraft.items.filter(i=>!i.ocr);pDraft.items=keep.concat(rows);await savePal();palForm();$('#pOcrMsg').textContent=`${msg?msg+' · ':''}${rows.length} materiales leídos · revise las cantidades`}
  catch(e){console.warn(e);$('#pOcrMsg').textContent='No se pudo leer: '+(e.message||'error')}
  finally{$('#pLeer').disabled=false}}
 
@@ -396,7 +416,7 @@ $('#kList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)re
 function saldos(){const F=$('#sFinca').value||myFincas()[0];if(!$('#sHasta').value)$('#sHasta').value=today();if(!$('#sDesde').value)$('#sDesde').value=monday(today());
  const de=$('#sDesde').value,ha=$('#sHasta').value;if(!F){$('#sTable').innerHTML='';return}
  const ini=saldoAl(F,addDays(de,-1)),m=movs(F,de,ha),fin={};ALI.lineas.forEach(l=>fin[l.k]=(ini[l.k]||0)+(m.rec[l.k]||0)-(m.ali[l.k]||0));const L=lineasCon(ini,m.rec,m.ali);
- $('#sTable').innerHTML=L.length?`<thead><tr><th>Material</th><th>Código</th><th>Unidad</th><th class="n">Saldo anterior</th><th class="n">Recibido Palmar</th><th class="n">Alícuota cortes</th><th class="n">Saldo</th></tr></thead><tbody>`+L.map(l=>`<tr><td>${esc(l.d)}</td><td>${esc(l.cod)}</td><td>${esc(l.u)}</td><td class="n">${nq(ini[l.k])}</td><td class="n">${nq(m.rec[l.k])}</td><td class="n">${nq(m.ali[l.k])}</td><td class="n ${cls(fin[l.k])}">${nq(fin[l.k])}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="mini">Sin guías Palmar ni cortes para esta finca.</td></tr></tbody>'}
+ $('#sTable').innerHTML=L.length?`<thead><tr><th>Material</th><th>Código</th><th>Unidad</th><th class="n">Saldo anterior</th><th class="n">Recibido en guías</th><th class="n">Alícuota cortes</th><th class="n">Saldo</th></tr></thead><tbody>`+L.map(l=>`<tr><td>${esc(l.d)}</td><td>${esc(l.cod)}</td><td>${esc(l.u)}</td><td class="n">${nq(ini[l.k])}</td><td class="n">${nq(m.rec[l.k])}</td><td class="n">${nq(m.ali[l.k])}</td><td class="n ${cls(fin[l.k])}">${nq(fin[l.k])}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="mini">Sin guías Palmar ni cortes para esta finca.</td></tr></tbody>'}
 ['#sFinca','#sDesde','#sHasta'].forEach(s=>$(s).addEventListener('input',saldos));
 
 /* ================= ALÍCUOTAS: consolidado (superusuario) ================= */
@@ -460,7 +480,7 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;instUI()}
 document.addEventListener('click',async e=>{if(!e.target.closest('.bInstall'))return;e.preventDefault();if(instEv){instEv.prompt();instEv=null;return}$('#instdlg').showModal()});
 $('#instClose').onclick=()=>$('#instdlg').close();
 
-/* ================= navegación: Despachos (Cargue, Guías, Historial) · Alícuotas (Guía Palmar, Corte, Saldos, Consolidado) · Ajustes ================= */
+/* ================= navegación: Despachos (Cargue, Guías, Historial) · Alícuotas (Guía, Corte, Saldos, Consolidado) · Ajustes ================= */
 const VIEWS={cargue:['desp','despachos'],pendientes:['desp','desp*'],historial:['desp','desp*'],palmar:['ali','alicuotas'],corte:['ali','alicuotas'],saldos:['ali','alicuotas'],consolidado:['ali','__super'],ajustes:['cfg','__super']};
 const firstOf=g=>{const ks=Object.keys(VIEWS).filter(k=>VIEWS[k][0]===g&&can(VIEWS[k][1]));if(g==='desp'&&ks.includes('pendientes')&&!can('despachos'))return 'pendientes';return ks[0]};
 function badge(){const n=D.guias.filter(g=>g.estado==='pendiente').length;document.querySelectorAll('.pbadge,#pBadge').forEach(b=>{b.textContent=n;b.classList.toggle('hide',!n)});document.title=(n?`(${n}) `:'')+'Viesfrut · Despachos y alícuotas'}

@@ -32,7 +32,7 @@
    <a href="#cargue" data-g="desp" class="grp"><svg viewBox="0 0 24 24"><path d="M2 6h12v9H2zm12 3h4l4 4v2h-8zM6 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm12 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>Despachos<i class="badge hide" id="pBadge"></i></a>
    <div class="kids" data-g="desp"><a href="#cargue" data-p="despachos">Cargue</a><a href="#pendientes" data-p="desp*">Guías por hacer</a><a href="#historial" data-p="desp*">Historial</a></div>
    <a href="#palmar" data-g="ali" class="grp"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zm0 2.3L5.5 8 12 11.6 18.5 8zM5 9.7v6.1l6 3.4v-6.2zm14 0l-6 3.3v6.2l6-3.4z"/></svg>Alícuotas</a>
-   <div class="kids" data-g="ali"><a href="#palmar" data-p="alicuotas">Guía Palmar</a><a href="#corte" data-p="alicuotas">Corte</a><a href="#saldos" data-p="alicuotas">Saldos</a><a href="#consolidado" data-p="__super">Consolidado</a></div>
+   <div class="kids" data-g="ali"><a href="#palmar" data-p="alicuotas">Guía</a><a href="#corte" data-p="alicuotas">Corte</a><a href="#saldos" data-p="alicuotas">Saldos</a><a href="#consolidado" data-p="__super">Consolidado</a></div>
    <a href="#ajustes" data-g="cfg" class="grp" data-p="__super"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1-6h2l1 3 3-1 1 2-2 2 1 3h-2l-2 3-1-1-2 1-2-3H5l1-3-2-2 1-2 3 1z"/></svg>Ajustes</a>
   </nav>
   <a class="btn sm side-ev" href="../">Evaluación de labores</a>
@@ -110,12 +110,13 @@
 
  <!-- ALÍCUOTAS: GUÍA PALMAR -->
  <section id="v-palmar" class="hide">
-  <div class="row between"><h1 style="margin:0" id="pTit">Guía Palmar</h1><button class="btn sm" id="pNew">+ Nueva guía</button></div>
+  <div class="row between"><h1 style="margin:0" id="pTit">Guía de materiales</h1><button class="btn sm" id="pNew">+ Nueva guía</button></div>
   <form id="pForm" autocomplete="off" novalidate>
   <div class="card grid g4">
    <label>Finca<select id="pFinca" required></select></label>
    <label>Fecha<input id="pFecha" type="date" required></label>
-   <label>N° de guía<input id="pNum" inputmode="numeric"></label>
+   <label>N° de guía<input id="pNum"></label>
+   <label>Exportadora<input id="pExp" list="expList" autocapitalize="characters"></label>
   </div>
   <div class="card">
    <div class="row between" style="margin:0"><h3 style="margin:0">Foto de la guía</h3><span class="mini" id="pOcrMsg"></span></div>
@@ -130,7 +131,7 @@
   <p class="lerr" id="pErr"></p>
   <div class="row end"><button type="button" class="btn danger hide" id="pDel">Anular</button><button type="submit" class="btn pri big">Guardar guía</button></div>
   </form>
-  <h3 style="margin-top:22px">Últimas guías Palmar</h3>
+  <h3 style="margin-top:22px">Últimas guías</h3>
   <div class="card tw"><table class="stack" id="pList"></table></div>
  </section>
 
@@ -166,7 +167,7 @@
    <label>Hasta<input type="date" id="sHasta"></label>
   </div>
   <div class="card tw"><table class="mat" id="sTable"></table></div>
-  <p class="mini">Saldo = saldo anterior + recibido en guías Palmar − alícuota de las cajas cortadas.</p>
+  <p class="mini">Saldo = saldo anterior + recibido en guías − alícuota de las cajas cortadas.</p>
  </section>
 
  <!-- ALÍCUOTAS: CONSOLIDADO -->
