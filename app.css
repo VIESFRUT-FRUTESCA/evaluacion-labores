@@ -396,3 +396,17 @@ main>section{animation:sube .35s cubic-bezier(.2,.8,.2,1) both}
 .phnav.prev{left:8px}.phnav.next{right:8px}
 .phnav.hide{display:none}
 @media print{.fstrip{display:none}}
+
+/* fotos antes del porcentaje y fotos en el PDF del reporte */
+.fchip{margin-top:8px}
+.find .fx{min-width:0}
+.pfev{break-inside:avoid;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid #ddd}
+.pfh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px;margin-bottom:6px}
+.pfg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pfg figure{margin:0}
+.pfg img{width:100%;height:120px;object-fit:cover;border-radius:6px;border:1px solid #ccc;display:block}
+.pfg figcaption{font-size:10px;color:#555}
+@media print{.fstrip{display:flex!important;flex-wrap:wrap;overflow:visible}.fth{width:70px;height:70px}}
+
+.thumbs .thumbbtn{position:static;width:auto;height:auto;border-radius:12px;background:none;padding:0;overflow:hidden}
+#dlgBody .mini{overflow-wrap:anywhere}
