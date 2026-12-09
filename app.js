@@ -561,13 +561,21 @@ const SHARED=['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer','b
 const sharedCfg=()=>{const o={};SHARED.forEach(k=>o[k]=cfg[k]);return o};
 const sha=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
 const canEditCfg=()=>!!me&&(me.super||can('operarios')||can('labores')||can('fincas'));
-async function syncCfg(){const d=cfg.dbx,P='/config/configuracion.json';const h=await sha(JSON.stringify(sharedCfg()));let meta=null;
+async function syncCfg(force){const d=cfg.dbx,P='/config/configuracion.json';const h=await sha(JSON.stringify(sharedCfg()));let meta=null;
  try{meta=await dbxRpc('files/get_metadata',{path:P})}catch(e){if(e.status!==409)throw e}
  const changed=h!==d.cfgHash;
- if(meta&&meta.rev!==d.cfgRev&&(!changed||!d.cfgHash||!canEditCfg())){
+ if(meta&&meta.rev!==d.cfgRev&&(!changed||!d.cfgHash||!canEditCfg()||force)){
   const remote=await (await dbxDown(P)).json();SHARED.forEach(k=>{if(remote[k]!==undefined)cfg[k]=remote[k]});
   if(me&&!cfg.users.some(u=>u.id===me.id))cfg.users.push(me);if(me)me=cfg.users.find(u=>u.id===me.id);
   d.cfgRev=meta.rev;d.cfgHash=await sha(JSON.stringify(sharedCfg()));return 'down'}
+ if(meta&&meta.rev!==d.cfgRev&&changed&&canEditCfg()){
+  /* Otro equipo cambió la nube y este también: se combinan. Lo de la nube manda; lo nuevo de este equipo se agrega. */
+  const remote=await (await dbxDown(P)).json();const byId=(r,l)=>{const ids=new Set((r||[]).map(x=>x.id));return (r||[]).concat((l||[]).filter(x=>!ids.has(x.id)))};
+  ['tpls','ops','users'].forEach(k=>{if(remote[k])cfg[k]=byId(remote[k],cfg[k])});
+  ['fincas','geo'].forEach(k=>{if(remote[k])cfg[k]=Object.assign({},cfg[k],remote[k])});
+  if(remote.borradas)cfg.borradas=byId(remote.borradas,cfg.borradas);['bands','zeroCrit'].forEach(k=>{if(remote[k]!==undefined)cfg[k]=remote[k]});
+  if(remote.geoVer)cfg.geoVer=remote.geoVer;if(me)me=cfg.users.find(u=>u.id===me.id)||me;
+  const h2=await sha(JSON.stringify(sharedCfg()));const r=await dbxUp(P,new Blob([JSON.stringify(sharedCfg())],{type:'application/json'}));d.cfgRev=r.rev;d.cfgHash=h2;return 'down'}
  if(changed&&canEditCfg()){const r=await dbxUp(P,new Blob([JSON.stringify(sharedCfg())],{type:'application/json'}));d.cfgRev=r.rev;d.cfgHash=h;return 'up'}
  return ''}
 async function pushEval(e){const fs=(await DB.byEv(e.id)).sort((a,b)=>a.t-b.t);
@@ -584,11 +592,11 @@ async function pullEvals(){const d=cfg.dbx;let res,n=0;
  d.cursor=res.cursor;return n}
 let syncT=null;
 function syncSoon(ms){clearTimeout(syncT);syncT=setTimeout(()=>syncNow(false),ms==null?3000:ms)}
-async function syncNow(manual){
+async function syncNow(manual,force){
  if(!dbxOn()){syncUI();if(manual)toast('Primero conecte Dropbox en Respaldo');return}
  if(!navigator.onLine){syncUI();if(manual)toast('Sin internet: se sincroniza sola cuando vuelva la señal');return}
  if(DBX.busy||!me)return;DBX.busy=true;DBX.err='';syncUI('Sincronizando con Dropbox…');let up=0,down=0,cf='';
- try{cf=await syncCfg();await applyBorradas();await accFlush();if(me.super)await delFlush();
+ try{cf=await syncCfg(force);await applyBorradas();await accFlush();if(me.super)await delFlush();
   for(const e of evals.filter(x=>!x.sync&&!x.remote&&!borradaIds().has(x.id))){await pushEval(e);up++;syncUI(`Subiendo a Dropbox… ${up}`)}
   down=await pullEvals();cfg.dbx.last=Date.now();await DB.put('kv',cfg,'cfg');
  }catch(err){DBX.err=err.auth?err.message:'No se pudo sincronizar con Dropbox; se reintenta sola.';console.warn('Dropbox',err)}
@@ -603,6 +611,13 @@ function syncUI(msg){const pend=evals.filter(e=>!e.sync&&!e.remote).length;
  $('#dbxInfo').textContent=on?`Conectado desde ${cfg.dbx.desde?cfg.dbx.desde.slice(0,10):'—'}. Las evaluaciones, fotos y recorridos se suben solos a su Dropbox (carpeta Aplicaciones) cuando hay internet, y se ven desde cualquier teléfono. Usuarios, operarios, labores y mapas también se comparten.`:'Sin conectar. '+(su?'Escriba la clave de la app de Dropbox y pulse Conectar. Después exporte la configuración e impórtela una vez en cada teléfono.':'Un superusuario debe conectarlo.');
  $('#dbxSetup').classList.toggle('hide',on||!su||!!DBX_KEY);$('#bDbx').classList.toggle('hide',on||!su);$('#bDbxOff').classList.toggle('hide',!on||!su);$('#bSync').classList.toggle('hide',!on)}
 $('#bDbx').onclick=dbxConnect;$('#bSync').onclick=()=>syncNow(true);
+/* Actualizar datos: baja la configuración de la nube (labores, operarios, usuarios) y la versión nueva de la app. */
+$('#bRefresh').onclick=async()=>{uMenu(false);if(!dbxOn()||!navigator.onLine){toast('Necesita internet para actualizar');return}
+ cfg.dbx.cfgRev=null;toast('Actualizando datos…');while(DBX.busy)await new Promise(r=>setTimeout(r,300));await syncNow(true,true);await DB.put('kv',cfg,'cfg');
+ try{const rg=await navigator.serviceWorker?.getRegistration();if(rg)await rg.update()}catch(e){}
+ if(!draft)location.reload();else toast(`Listo: ${cfg.tpls.length} labores, ${cfg.ops.length} operarios`)};
+/* Al volver a la app: sincroniza y busca versión nueva. */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(me)syncSoon(800);navigator.serviceWorker?.getRegistration().then(r=>r&&r.update()).catch(()=>{})});
 $('#bDbxOff').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Desconectar este equipo? Pulse otra vez';return}delete b.dataset.sure;b.textContent='Desconectar';cfg.dbx=null;DBX.tok=null;await DB.put('kv',cfg,'cfg');syncUI();toast('Dropbox desconectado en este equipo')};
 addEventListener('online',()=>syncSoon(1500));addEventListener('offline',()=>syncUI());
 setInterval(()=>{if(!DBX.busy&&me)syncNow(false)},120000);
@@ -761,6 +776,6 @@ addEventListener('hashchange',route);
  else if(u){me=u;$('#login').classList.add('hide');applyMe();setTimeout(accCheck,4000);const lf=localStorage.getItem('evl_finca');if(cfg.fincas[lf]&&myFincas().includes(lf)){$('#fFinca').value=lf;fillLotes()}route()}else showLogin();
  if(draft&&me){location.hash='#evaluar';showRun();keepAwake(true);toast('Se recuperó la evaluación en curso')}
  if(me)syncSoon(2500);
- if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!draft)location.reload()})}
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})})();
 }
