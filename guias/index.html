@@ -31,7 +31,7 @@
    <a href="#cargue" data-g="desp" class="grp"><svg viewBox="0 0 24 24"><path d="M2 6h12v9H2zm12 3h4l4 4v2h-8zM6 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm12 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>Despachos<i class="badge hide" id="pBadge"></i></a>
    <div class="kids" data-g="desp"><a href="#cargue" data-p="despachos">Cargue</a><a href="#pendientes" data-p="desp*">Guías por hacer</a><a href="#historial" data-p="desp*">Historial</a></div>
    <a href="#palmar" data-g="ali" class="grp"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zm0 2.3L5.5 8 12 11.6 18.5 8zM5 9.7v6.1l6 3.4v-6.2zm14 0l-6 3.3v6.2l6-3.4z"/></svg>Alícuotas</a>
-   <div class="kids" data-g="ali"><a href="#palmar" data-p="alicuotas">Guía</a><a href="#corte" data-p="alicuotas">Corte</a><a href="#saldos" data-p="alicuotas">Saldos</a><a href="#consolidado" data-p="__super">Consolidado</a></div>
+   <div class="kids" data-g="ali"><a href="#palmar" data-p="alicuotas">Guía</a><a href="#corte" data-p="alicuotas">Corte</a><a href="#conteo" data-p="alicuotas">Saldo real</a><a href="#transf" data-p="alicuotas">Transferir</a><a href="#saldos" data-p="alicuotas">Saldos</a><a href="#consolidado" data-p="__super">Consolidado</a></div>
    <a href="#ajustes" data-g="cfg" class="grp" data-p="__super"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1-6h2l1 3 3-1 1 2-2 2 1 3h-2l-2 3-1-1-2 1-2-3H5l1-3-2-2 1-2 3 1z"/></svg>Ajustes</a>
   </nav>
   <button class="btn sm bInstall hide" type="button">Instalar en el teléfono</button>
@@ -127,10 +127,10 @@
   </div>
   <label>Observaciones<textarea id="pObs" rows="2"></textarea></label>
   <p class="lerr" id="pErr"></p>
-  <div class="row end"><button type="button" class="btn danger hide" id="pDel">Anular</button><button type="submit" class="btn pri big">Guardar guía</button></div>
+  <div class="row end"><button type="button" class="btn danger hide" id="pDel">Eliminar</button><button type="submit" class="btn pri big">Guardar guía</button></div>
   </form>
   <h3 style="margin-top:22px">Últimas guías</h3>
-  <div class="card tw"><table class="stack" id="pList"></table></div>
+  <div class="card tw"><table class="stack" id="paList"></table></div>
  </section>
 
  <!-- ALÍCUOTAS: CORTE -->
@@ -150,22 +150,59 @@
   <div class="card tw"><h3>Alícuota de materiales</h3><table class="mat" id="kAli"></table></div>
   <label>Observaciones<textarea id="kObs" rows="2"></textarea></label>
   <p class="lerr" id="kErr"></p>
-  <div class="row end"><button type="button" class="btn danger hide" id="kDel">Anular</button><button type="submit" class="btn pri big">Guardar corte</button></div>
+  <div class="row end"><button type="button" class="btn danger hide" id="kDel">Eliminar</button><button type="submit" class="btn pri big">Guardar corte</button></div>
   </form>
   <h3 style="margin-top:22px">Últimos cortes</h3>
   <div class="card tw"><table class="stack" id="kList"></table></div>
+ </section>
+
+ <!-- ALÍCUOTAS: SALDO REAL EN BODEGA -->
+ <section id="v-conteo" class="hide">
+  <div class="row between"><h1 style="margin:0" id="cnTit">Saldo real en bodega</h1><button class="btn sm" id="cnNew">+ Nuevo conteo</button></div>
+  <p class="mini">Después del corte, cuente lo que queda físicamente en la bodega y escríbalo en «Real en bodega». La diferencia contra el sistema queda registrada para analizarla, y el saldo real es el que sigue para la próxima semana.</p>
+  <form id="cnForm" autocomplete="off" novalidate>
+  <div class="card grid g4">
+   <label>Lugar<select id="cnFinca" required></select></label>
+   <label>Fecha<input id="cnFecha" type="date" required></label>
+  </div>
+  <div class="card tw"><table class="mat" id="cnItems"></table><div class="row"><button type="button" class="btn sm" id="cnAdd">+ Material</button></div></div>
+  <label>Observaciones<textarea id="cnObs" rows="2"></textarea></label>
+  <p class="lerr" id="cnErr"></p>
+  <div class="row end"><button type="button" class="btn danger hide" id="cnDel">Eliminar</button><button type="submit" class="btn pri big">Guardar saldo real</button></div>
+  </form>
+  <h3 style="margin-top:22px">Últimos conteos</h3>
+  <div class="card tw"><table class="stack" id="cnList"></table></div>
+ </section>
+
+ <!-- ALÍCUOTAS: TRANSFERENCIAS -->
+ <section id="v-transf" class="hide">
+  <div class="row between"><h1 style="margin:0" id="tTit">Transferencia de materiales</h1><button class="btn sm" id="tNew">+ Nueva</button></div>
+  <p class="mini">Material que sale de una finca hacia otra finca, a la Bodega central (para despacharlo a otra finca) o de vuelta a Palmar.</p>
+  <form id="tForm" autocomplete="off" novalidate>
+  <div class="card grid g4">
+   <label>Sale de<select id="tOrig" required></select></label>
+   <label>Va a<select id="tDest" required></select></label>
+   <label>Fecha<input id="tFecha" type="date" required></label>
+  </div>
+  <div class="card tw"><table class="mat" id="tItems"></table><div class="row"><button type="button" class="btn sm" id="tAdd">+ Material</button></div></div>
+  <label>Observaciones <span class="mini">(motivo, chofer, placa)</span><textarea id="tObs" rows="2"></textarea></label>
+  <p class="lerr" id="tErr"></p>
+  <div class="row end"><button type="button" class="btn danger hide" id="tDel">Eliminar</button><button type="submit" class="btn pri big">Guardar transferencia</button></div>
+  </form>
+  <h3 style="margin-top:22px">Últimas transferencias</h3>
+  <div class="card tw"><table class="stack" id="tList"></table></div>
  </section>
 
  <!-- ALÍCUOTAS: SALDOS -->
  <section id="v-saldos" class="hide">
   <h1>Saldos de materiales</h1>
   <div class="card grid g4">
-   <label>Finca<select id="sFinca"></select></label>
+   <label>Finca o bodega<select id="sFinca"></select></label>
    <label>Desde<input type="date" id="sDesde"></label>
    <label>Hasta<input type="date" id="sHasta"></label>
   </div>
   <div class="card tw"><table class="mat" id="sTable"></table></div>
-  <p class="mini">Saldo = saldo anterior + recibido en guías − alícuota de las cajas cortadas.</p>
+  <p class="mini">Saldo = saldo anterior + recibido en guías + transferencias recibidas − enviadas − alícuota de las cajas cortadas. Cuando hay saldo real contado en bodega, ese conteo manda (columna «Ajuste por conteo»).</p>
  </section>
 
  <!-- ALÍCUOTAS: CONSOLIDADO -->

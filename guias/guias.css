@@ -97,3 +97,6 @@ input,select,textarea{background:light-dark(#f7fbff,#0b1826)}
  #nav a.grp.act{background:#fff;color:#0b4f8a;box-shadow:0 8px 18px rgba(0,0,0,.25)}
  .mbar{background:light-dark(rgba(238,245,251,.85),rgba(8,19,31,.85))}
 }
+/* saldo real y transferencias */
+.tneg{color:var(--b4);font-weight:800}.tpos{color:var(--b2);font-weight:800}
+#cnItems input.q,#tItems input.q{max-width:120px;text-align:right}

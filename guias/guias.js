@@ -51,7 +51,7 @@ const MARCAS=Object.keys(ALI.marcas);
 const LIN=Object.fromEntries(ALI.lineas.map(l=>[l.k,l]));
 let cfg={users:[],fincas:{},dbx:null,cur:{}};       // usuarios y fincas (vienen de Evaluación de labores)
 let gcfg={tv:3,tipos:MARCAS.slice(),destinos:PUERTOS.slice(),exportadores:['COMERSUR'],grupo:'Consumo de empaque',u:0}; // ajustes compartidos
-const D={guias:[],palmar:[],cortes:[]};
+const D={guias:[],palmar:[],cortes:[],conteos:[],transf:[]};
 let me=null,draft=null,pDraft=null,kDraft=null;
 const saveCfg=()=>DB.put('kv',cfg,'cfg');
 /* Las 9 fincas de Viesfrut (Frutesca es la de San Juan 2); se suman las que se creen en Evaluación de labores. */
@@ -112,16 +112,21 @@ function migrate(){if(!gcfg.exportadores)gcfg.exportadores=['COMERSUR'];if(!gcfg
  if((gcfg.tv||0)<3&&!(gcfg.destinos||[]).length)gcfg.destinos=PUERTOS.slice();gcfg.tv=3}
 
 /* ================= colecciones en Dropbox ================= */
-/* Despacho: /guias/datos/AAAA-MM/<id>.json · Guía de materiales: /alicuotas/guias/… · Corte: /alicuotas/cortes/…  (fotos aparte) */
+/* Despacho: /guias/datos/AAAA-MM/<id>.json · Guía de materiales: /alicuotas/guias/… · Corte: /alicuotas/cortes/…
+   Fotos: una carpeta por usuario que tomó la foto (el usuario con que se abrió la app; no se puede cambiar):
+   /guias/fotos/<Usuario>/AAAA-MM/… y /alicuotas/fotos/<Usuario>/AAAA-MM/… */
+const carpUsr=(d,f)=>safeName((f&&f.usr)||(f&&f.k==='guia'&&d.guia&&d.guia.usr)||d.usr||'Sin usuario');
 const COLS={
- guias:{store:'guias',dir:'/guias/datos',fdir:g=>`/guias/fotos/${g.fecha.slice(0,7)}/${safeName(`${g.fecha} ${String(g.hora||'').replace(':','h')} ${g.destino} - ${g.placa} (${g.cod})`)}`},
- palmar:{store:'docs',dir:'/alicuotas/guias',fdir:d=>`/alicuotas/fotos/${d.fecha.slice(0,7)}/${safeName(`${d.fecha} ${d.finca} - Guia ${d.exp||''} ${d.num||''} (${d.id.slice(-4)})`)}`},
- cortes:{store:'docs',dir:'/alicuotas/cortes',fdir:null}};
+ guias:{store:'guias',dir:'/guias/datos',fdir:(g,f)=>`/guias/fotos/${carpUsr(g,f)}/${g.fecha.slice(0,7)}/${safeName(`${g.fecha} ${String(g.hora||'').replace(':','h')} ${g.destino} - ${g.placa} (${g.cod})`)}`},
+ palmar:{store:'docs',dir:'/alicuotas/guias',fdir:(d,f)=>`/alicuotas/fotos/${carpUsr(d,f)}/${d.fecha.slice(0,7)}/${safeName(`${d.fecha} ${d.finca} - Guia ${d.exp||''} ${d.num||''} (${d.id.slice(-4)})`)}`},
+ cortes:{store:'docs',dir:'/alicuotas/cortes',fdir:null},
+ conteos:{store:'docs',dir:'/alicuotas/conteos',fdir:null},
+ transf:{store:'docs',dir:'/alicuotas/transferencias',fdir:null}};
 const FNAME={carga:'Cargue',guia:'Guia',palmar:'Guia'};
 async function saveDoc(col,d){d.col=col;d.u=Date.now();d.sync=0;await DB.put(COLS[col].store,d);D[col]=D[col].filter(x=>x.id!==d.id).concat(d);syncSoon(400)}
 async function pushDoc(col,d){const C=COLS[col];const fs=(await DB.byG(d.id)).sort((a,b)=>a.t-b.t);const meta=[];const n={};
- for(const f of fs){n[f.k]=(n[f.k]||0)+1;if(!f.path&&C.fdir){const ext=f.type==='application/pdf'?'pdf':'jpg';const r=await dbxUp(`${C.fdir(d)}/${FNAME[f.k]||'Foto'} ${pad(n[f.k])}.${ext}`,f.blob);f.path=r.path_display||r.path_lower;await DB.put('fotos',f)}
-  if(f.path)meta.push({id:f.id,k:f.k,t:f.t,type:f.type,path:f.path})}
+ for(const f of fs){n[f.k]=(n[f.k]||0)+1;if(!f.path&&C.fdir){const ext=f.type==='application/pdf'?'pdf':'jpg';const r=await dbxUp(`${C.fdir(d,f)}/${FNAME[f.k]||'Foto'} ${pad(n[f.k])}.${ext}`,f.blob);f.path=r.path_display||r.path_lower;await DB.put('fotos',f)}
+  if(f.path)meta.push({id:f.id,k:f.k,t:f.t,type:f.type,path:f.path,usr:f.usr||''})}
  const keep=new Set(meta.map(m=>m.id));d.fotosMeta=meta.concat((d.fotosMeta||[]).filter(m=>!keep.has(m.id)&&m.path));
  const out=Object.assign({},d);['sync','rev'].forEach(k=>delete out[k]);
  const r=await dbxUp(`${C.dir}/${d.fecha.slice(0,7)}/${d.id}.json`,jsonBlob(out));d.sync=1;d.rev=r.rev;await DB.put(C.store,d)}
@@ -162,7 +167,7 @@ async function prepFoto(file,k,stamp){if(file.type==='application/pdf')return{bl
  if(stamp){const fs=Math.max(14,Math.round(c.width/45));x.font=`700 ${fs}px system-ui,sans-serif`;const lines=stamp.filter(Boolean);const h=lines.length*fs*1.35+fs*.6;
   x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,c.height-h,c.width,h);x.fillStyle='#fff';lines.forEach((l,i)=>x.fillText(l,fs*.6,c.height-h+fs*1.15+i*fs*1.35))}
  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));return{blob,type:'image/jpeg'}}
-async function addFotos(files,g,k,stamp){let n=0;for(const f of files){try{const p=await prepFoto(f,k,stamp);await DB.put('fotos',{id:uid(),g,k,t:Date.now(),blob:p.blob,type:p.type});n++}catch(e){toast('No se pudo leer una foto')}}return n}
+async function addFotos(files,g,k,stamp){let n=0;for(const f of files){try{const p=await prepFoto(f,k,stamp);await DB.put('fotos',{id:uid(),g,k,t:Date.now(),blob:p.blob,type:p.type,usr:me&&me.nombre||''});n++}catch(e){toast('No se pudo leer una foto')}}return n}
 /* Fotos de un registro; las que se tomaron en otro equipo se bajan de Dropbox y quedan guardadas aquí. */
 async function fotosOf(g,k){const loc=await DB.byG(g.id);const have=new Set(loc.map(f=>f.id));
  for(const m of (g.fotosMeta||[]))if(!have.has(m.id)&&m.path&&dbxOn()&&navigator.onLine){try{const blob=await (await dbxDown(m.path)).blob();const f={id:m.id,g:g.id,k:m.k,t:m.t,type:m.type||blob.type,path:m.path,blob};await DB.put('fotos',f);loc.push(f)}catch(e){console.warn(e)}}
@@ -201,7 +206,7 @@ function fillLists(){const F=fincasAll(),MF=myFincas();
  $('#expList').innerHTML=(gcfg.exportadores||[]).map(t=>`<option value="${esc(t)}">`).join('');
  const hd=$('#hDest').value;$('#hDest').innerHTML=opts([...new Set(gcfg.destinos.concat(D.guias.map(g=>g.destino)))].sort(nat),hd,'Todos');
  const hf=$('#hFinca').value;$('#hFinca').innerHTML=opts(F,hf,'Todas');
- ['#pFinca','#kFinca','#sFinca'].forEach(s=>{const v=$(s).value;$(s).innerHTML=opts(MF,v||MF[0])});
+ $('#kFinca').innerHTML=opts(MF,$('#kFinca').value||MF[0]);const MU=misUbic();['#pFinca','#sFinca','#cnFinca','#tOrig'].forEach(s=>{const v=$(s).value;$(s).innerHTML=opts(MU,v||MU[0])});
  $('#aTipos').value=gcfg.tipos.join('\n');$('#aDest').value=gcfg.destinos.join('\n');$('#aExp').value=(gcfg.exportadores||[]).join('\n');$('#aGrupo').value=gcfg.grupo||'';renderPermisos()}
 function renderPermisos(){const us=cfg.users.filter(u=>u.act!==false).sort((a,b)=>nat(a.nombre,b.nombre));
  $('#aPerm').innerHTML=`<table class="mat"><thead><tr><th>Usuario</th>${PERMS_G.map(([,t])=>`<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>${us.map(u=>`<tr><td><b>${esc(u.nombre)}</b><br><span class="mini">${esc(u.usuario)}</span></td>${u.super?`<td colspan="${PERMS_G.length}" class="mini">Superusuario: todo</td>`:PERMS_G.map(([k])=>`<td><input type="checkbox" data-u="${esc(u.id)}" data-k="${k}"${permOf(u)[k]?' checked':''} aria-label="${esc(u.nombre)}"></td>`).join('')}</tr>`).join('')}</tbody></table>`}
@@ -305,11 +310,27 @@ const recOf=p=>{const o={};(p.items||[]).forEach(i=>{if(i.k)o[i.k]=(o[i.k]||0)+(
 function aliOf(k){const o={};(k.marcas||[]).forEach(m=>{const per=ALI.marcas[m.m]||{};for(const [l,q] of Object.entries(per))o[l]=(o[l]||0)+q*(+m.c||0)});
  ALI.lineas.filter(l=>l.pc).forEach(l=>{if(+k.cont)o[l.k]=(o[l.k]||0)+l.pc*(+k.cont)});return o}
 const addTo=(a,b,s=1)=>{for(const [k,v] of Object.entries(b))a[k]=(a[k]||0)+v*s;return a};
-/* Movimientos de una finca entre dos fechas (incluidas). Sin «desde» = todo lo anterior. */
-function movs(finca,desde,hasta){const rec={},ali={};
- D.palmar.filter(p=>vivo(p)&&p.finca===finca&&(!desde||p.fecha>=desde)&&p.fecha<=hasta).forEach(p=>addTo(rec,recOf(p)));
- D.cortes.filter(k=>vivo(k)&&k.finca===finca&&(!desde||k.fecha>=desde)&&k.fecha<=hasta).forEach(k=>addTo(ali,aliOf(k)));return{rec,ali}}
-const saldoAl=(finca,fecha)=>{const m=movs(finca,null,fecha);return addTo(Object.assign({},m.rec),m.ali,-1)};
+/* Lugares con saldo: las fincas y la Bodega central. «Devolución a Palmar» solo es destino (el material sale del sistema). */
+const BODEGA='Bodega central',DEVOL='Devolución a Palmar';
+const ubicaciones=()=>fincasAll().concat(BODEGA);
+const misUbic=()=>myFincas().concat(me&&(me.super||!(me.fincas||[]).length)?[BODEGA]:[]);
+const itemsOf=d=>{const o={};(d.items||[]).forEach(i=>{if(i.k)o[i.k]=(o[i.k]||0)+(+i.q||0)});return o};
+/* Movimientos de un lugar entre dos fechas (incluidas). Sin «desde» = todo lo anterior. */
+function movs(L,desde,hasta){const r={rec:{},ali:{},tin:{},tout:{}};const en=f=>(!desde||f>=desde)&&f<=hasta;
+ D.palmar.filter(p=>vivo(p)&&p.finca===L&&en(p.fecha)).forEach(p=>addTo(r.rec,recOf(p)));
+ D.cortes.filter(k=>vivo(k)&&k.finca===L&&en(k.fecha)).forEach(k=>addTo(r.ali,aliOf(k)));
+ D.transf.filter(t=>vivo(t)&&en(t.fecha)&&(t.origen===L||t.destino===L)).forEach(t=>{const o=itemsOf(t);if(t.destino===L)addTo(r.tin,o);if(t.origen===L)addTo(r.tout,o)});return r}
+const neto=m=>{const o={};addTo(o,m.rec);addTo(o,m.tin);addTo(o,m.tout,-1);addTo(o,m.ali,-1);return o};
+/* Saldo al cierre de una fecha. Si hay saldo real contado (conteo de bodega) para un material, ese conteo manda:
+   saldo = lo contado + lo que pasó después de ese día. Sin conteo, saldo teórico = guías + transferencias − alícuota.
+   skip: un conteo que no se toma en cuenta (para saber qué decía el sistema antes de contarlo). */
+function saldoAl(L,fecha,skip){const cs=D.conteos.filter(c=>vivo(c)&&c.finca===L&&c.fecha<=fecha&&c.id!==skip).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.t0||0)-(b.t0||0));
+ const base={},desde={};for(const c of cs)for(const i of c.items||[])if(i.k&&i.q!==''&&i.q!=null){base[i.k]=+i.q;desde[i.k]=c.fecha}
+ const out=neto(movs(L,null,fecha)),cache={};
+ for(const k of Object.keys(base)){const f=desde[k];if(!cache[f])cache[f]=neto(movs(L,addDays(f,1),fecha));out[k]=base[k]+(cache[f][k]||0)}
+ return out}
+const tieneMov=(L,hasta)=>D.palmar.concat(D.cortes,D.conteos).some(d=>vivo(d)&&d.finca===L&&d.fecha<=hasta)||D.transf.some(t=>vivo(t)&&t.fecha<=hasta&&(t.origen===L||t.destino===L));
+const soloSuper=()=>{toast('Solo el superusuario puede modificar o eliminar un registro guardado');return false};
 const lineasCon=(...objs)=>ALI.lineas.filter(l=>objs.some(o=>Math.abs(o[l.k]||0)>1e-9));
 const cls=v=>v<-1e-9?'neg':v>1e-9?'pos':'';
 
@@ -338,11 +359,11 @@ $('#pForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#pErr').textC
  if(!pDraft.finca)return err('Elija la finca');if(!pDraft.items.some(i=>i.k&&+i.q))return err('Agregue al menos un material con cantidad');
  if(pDraft.items.some(i=>(+i.q)&&!i.k))return err('Hay filas sin material: elija el material o quítelas');
  const old=D.palmar.find(x=>x.id===pDraft.id);const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{fecha:pDraft.fecha,finca:pDraft.finca,exp:String(pDraft.exp||'').trim().toUpperCase(),num:pDraft.num.trim(),obs:pDraft.obs.trim(),items:pDraft.items.filter(i=>i.k&&+i.q).map(i=>({k:i.k,code:i.code||'',d:i.d||'',q:+i.q,f:i.f==null?1:+i.f})),id:pDraft.id});
- if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);if(d.exp)localStorage.setItem('ali_exp',d.exp);await saveDoc('palmar',d);pDraft=newPal();await savePal();palForm();palList();toast('Guía guardada')};
-$('#pDel').onclick=e=>sureBtn(e.currentTarget,'¿Anular? Toque otra vez',async()=>{const d=D.palmar.find(x=>x.id===pDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('palmar',d)}pDraft=newPal();await savePal();palForm();palList();toast('Guía anulada')});
-function palList(){const L=D.palmar.filter(p=>myFincas().includes(p.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
- $('#pList').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Exportadora</th><th>N° guía</th><th>Materiales</th><th>Registró</th></tr></thead><tbody>'+(L.map(p=>{const r=recOf(p);return `<tr data-id="${esc(p.id)}" class="${vivo(p)?'':'anul'}"><td data-l="Fecha">${fdl(p.fecha)}</td><td data-l="Finca"><b>${esc(p.finca)}</b></td><td data-l="Exportadora">${esc(p.exp||'')}</td><td data-l="Guía">${esc(p.num||'—')}${vivo(p)?'':' <span class="est anulada">Anulada</span>'}</td><td data-l="Materiales">${lineasCon(r).slice(0,4).map(l=>`${esc(l.d)} <b>${nq(r[l.k])}</b>`).join('<br>')}${lineasCon(r).length>4?`<br><span class="mini">+${lineasCon(r).length-4} más</span>`:''}</td><td data-l="Registró">${esc(p.usr||'')}${p.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`}).join('')||'<tr><td colspan="6" class="mini">Sin guías todavía</td></tr>')+'</tbody>'}
-$('#pList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.palmar.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;
+ if(old&&!me.super)return err('Solo el superusuario puede modificar una guía guardada');if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);if(d.exp)localStorage.setItem('ali_exp',d.exp);await saveDoc('palmar',d);pDraft=newPal();await savePal();palForm();palList();toast('Guía guardada')};
+$('#pDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.palmar.find(x=>x.id===pDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('palmar',d)}pDraft=newPal();await savePal();palForm();palList();toast('Guía eliminada')});
+function palList(){const L=D.palmar.filter(p=>vivo(p)&&misUbic().includes(p.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
+ $('#paList').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Exportadora</th><th>N° guía</th><th>Materiales</th><th>Registró</th></tr></thead><tbody>'+(L.map(p=>{const r=recOf(p);return `<tr data-id="${esc(p.id)}" class="${vivo(p)?'':'anul'}"><td data-l="Fecha">${fdl(p.fecha)}</td><td data-l="Finca"><b>${esc(p.finca)}</b></td><td data-l="Exportadora">${esc(p.exp||'')}</td><td data-l="Guía">${esc(p.num||'—')}${vivo(p)?'':' <span class="est anulada">Anulada</span>'}</td><td data-l="Materiales">${lineasCon(r).slice(0,4).map(l=>`${esc(l.d)} <b>${nq(r[l.k])}</b>`).join('<br>')}${lineasCon(r).length>4?`<br><span class="mini">+${lineasCon(r).length-4} más</span>`:''}</td><td data-l="Registró">${esc(p.usr||'')}${p.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`}).join('')||'<tr><td colspan="6" class="mini">Sin guías todavía</td></tr>')+'</tbody>'}
+$('#paList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.palmar.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(!me.super)return soloSuper();
  pDraft={id:d.id,fecha:d.fecha,finca:d.finca,exp:d.exp||'',num:d.num||'',obs:d.obs||'',items:JSON.parse(JSON.stringify(d.items||[])),editing:true};await savePal();palForm();scrollTo({top:0,behavior:'smooth'})};
 
 /* Lectura de la guía: en foto se reconoce el texto en el teléfono (Tesseract, se descarga la primera vez); en PDF se lee el texto.
@@ -444,38 +465,103 @@ $('#kForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#kErr').textC
  const dup=D.cortes.find(k=>vivo(k)&&k.id!==kDraft.id&&k.finca===kDraft.finca&&k.fecha===kDraft.fecha);
  if(dup&&!e.submitter?.dataset.ok){e.submitter.dataset.ok=1;return err('Ya hay un corte de esta finca en esa fecha. Toque Guardar otra vez para agregar otro.')}
  const old=D.cortes.find(x=>x.id===kDraft.id);const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{id:kDraft.id,fecha:kDraft.fecha,finca:kDraft.finca,cont:+kDraft.cont||0,marcas,obs:String(kDraft.obs||'').trim()});
- if(e.submitter)delete e.submitter.dataset.ok;if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);await saveDoc('cortes',d);kDraft=newCorte();await saveK();corteForm();corteList();toast('Corte guardado')};
-$('#kDel').onclick=e=>sureBtn(e.currentTarget,'¿Anular? Toque otra vez',async()=>{const d=D.cortes.find(x=>x.id===kDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('cortes',d)}kDraft=newCorte();await saveK();corteForm();corteList();toast('Corte anulado')});
-function corteList(){const L=D.cortes.filter(k=>myFincas().includes(k.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
+ if(old&&!me.super)return err('Solo el superusuario puede modificar un corte guardado');if(e.submitter)delete e.submitter.dataset.ok;if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);await saveDoc('cortes',d);kDraft=newCorte();await saveK();corteForm();corteList();toast('Corte guardado')};
+$('#kDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.cortes.find(x=>x.id===kDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('cortes',d)}kDraft=newCorte();await saveK();corteForm();corteList();toast('Corte eliminado')});
+function corteList(){const L=D.cortes.filter(k=>vivo(k)&&myFincas().includes(k.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
  $('#kList').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Marcas</th><th class="n">Cajas</th><th>Registró</th></tr></thead><tbody>'+(L.map(k=>`<tr data-id="${esc(k.id)}"><td data-l="Fecha">${fdl(k.fecha)} · S${isoWeek(k.fecha)}</td><td data-l="Finca"><b>${esc(k.finca)}</b>${vivo(k)?'':' <span class="est anulada">Anulado</span>'}</td><td data-l="Marcas">${(k.marcas||[]).map(m=>`${esc(m.m)} <b>${nf(m.c)}</b>`).join('<br>')}</td><td data-l="Cajas" class="n">${nf((k.marcas||[]).reduce((s,m)=>s+m.c,0))}</td><td data-l="Registró">${esc(k.usr||'')}${k.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="mini">Sin cortes todavía</td></tr>')+'</tbody>'}
-$('#kList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.cortes.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;
+$('#kList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.cortes.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(!me.super)return soloSuper();
  kDraft={id:d.id,fecha:d.fecha,finca:d.finca,cont:d.cont||0,marcas:JSON.parse(JSON.stringify(d.marcas||[])),obs:d.obs||'',editing:true};await saveK();corteForm();scrollTo({top:0,behavior:'smooth'})};
 
+/* ================= ALÍCUOTAS: saldo real en bodega (conteo) ================= */
+/* Lo que la finca cuenta físicamente después del corte. Se compara con lo que dice el sistema y pasa a ser el saldo de ahí en adelante. */
+let cnDraft=null;
+const newConteo=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca')||misUbic()[0]||'',items:[],obs:'',auto:true});
+const saveCn=()=>DB.put('kv',cnDraft,'cndraft');
+function cnPrefill(){if(cnDraft.editing||!cnDraft.auto||cnDraft.items.some(i=>i.q!==''&&i.q!=null))return;const teo=saldoAl(cnDraft.finca,cnDraft.fecha,cnDraft.id);cnDraft.items=lineasCon(teo).map(l=>({k:l.k,q:'',fix:true}))}
+function cnForm(){fillLists();if(cnDraft.finca&&!misUbic().includes(cnDraft.finca))cnDraft.finca=misUbic()[0]||'';$('#cnTit').textContent=cnDraft.editing?'Saldo real (editar)':'Saldo real en bodega';$('#cnFinca').value=cnDraft.finca;$('#cnFecha').value=cnDraft.fecha;$('#cnObs').value=cnDraft.obs||'';$('#cnErr').textContent='';
+ $('#cnDel').classList.toggle('hide',!(cnDraft.editing&&me&&me.super));cnPrefill();renderCn()}
+function renderCn(){const teo=saldoAl(cnDraft.finca,cnDraft.fecha,cnDraft.id);const it=cnDraft.items;
+ $('#cnItems').innerHTML='<thead><tr><th>Material</th><th class="n">Según sistema</th><th class="n">Real en bodega</th><th class="n">Diferencia</th><th></th></tr></thead><tbody>'+(it.length?it.map((i,n)=>{const l=LIN[i.k]||{};const t=teo[i.k]||0;const has=i.q!==''&&i.q!=null;const df=has?(+i.q)-t:0;
+  return `<tr data-i="${n}"><td>${i.fix&&i.k?`<b>${esc(l.d||i.k)}</b>`:`<select class="ck"><option value="">—</option>${linOpts(i.k)}</select>`}<br><span class="mini">${esc(l.u||'')}</span></td><td class="n">${nq(t)}</td><td class="n"><input class="q cq" type="number" inputmode="decimal" step="any" min="0" value="${esc(i.q)}" placeholder="contar"></td><td class="n ${has?cls(df):''}">${has?(Math.abs(df)<1e-9?'✓':nq(df)):''}</td><td><button type="button" class="btn sm cx">×</button></td></tr>`}).join(''):'<tr><td colspan="5" class="mini">Sin materiales en el sistema para este lugar. Agréguelos con «+ Material».</td></tr>')+'</tbody>'}
+$('#cnItems').onchange=e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const i=cnDraft.items[+r.dataset.i];if(e.target.classList.contains('ck'))i.k=e.target.value;if(e.target.classList.contains('cq'))i.q=e.target.value;saveCn();renderCn()};
+$('#cnItems').onclick=e=>{const b=e.target.closest('.cx');if(!b)return;cnDraft.items.splice(+b.closest('tr').dataset.i,1);cnDraft.auto=false;saveCn();renderCn()};
+$('#cnAdd').onclick=()=>{cnDraft.items.push({k:'',q:''});cnDraft.auto=false;saveCn();renderCn();setTimeout(()=>$('#cnItems tbody tr:last-child select').focus(),30)};
+[['#cnFinca','finca'],['#cnFecha','fecha'],['#cnObs','obs']].forEach(([s,k])=>$(s).addEventListener('input',e=>{cnDraft[k]=e.target.value;if(k!=='obs'){cnPrefill();renderCn()}saveCn()}));
+$('#cnNew').onclick=async()=>{cnDraft=newConteo();await saveCn();cnForm()};
+$('#cnForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#cnErr').textContent=m};const items=cnDraft.items.filter(i=>i.k&&i.q!==''&&i.q!=null).map(i=>({k:i.k,q:+i.q}));
+ if(!cnDraft.finca)return err('Elija la finca');if(!items.length)return err('Escriba el saldo real de al menos un material');if(items.some(i=>i.q<0))return err('Las cantidades no pueden ser negativas');
+ const old=D.conteos.find(x=>x.id===cnDraft.id);if(old&&!me.super)return err('Solo el superusuario puede modificar un conteo guardado');
+ const teo=saldoAl(cnDraft.finca,cnDraft.fecha,cnDraft.id);items.forEach(i=>i.teo=Math.round((teo[i.k]||0)*1000)/1000);
+ const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{id:cnDraft.id,fecha:cnDraft.fecha,finca:cnDraft.finca,items,obs:String(cnDraft.obs||'').trim()});if(old)d.edit={usr:me.nombre,t:Date.now()};
+ localStorage.setItem('ali_finca',d.finca);await saveDoc('conteos',d);cnDraft=newConteo();await saveCn();cnForm();cnList();toast('Saldo real guardado')};
+$('#cnDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.conteos.find(x=>x.id===cnDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('conteos',d)}cnDraft=newConteo();await saveCn();cnForm();cnList();toast('Conteo eliminado')});
+function cnList(){const L=D.conteos.filter(c=>vivo(c)&&misUbic().includes(c.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
+ $('#cnList').innerHTML='<thead><tr><th>Fecha</th><th>Lugar</th><th>Diferencias contra el sistema</th><th>Contó</th></tr></thead><tbody>'+(L.map(c=>{const teo=saldoAl(c.finca,c.fecha,c.id);const df=(c.items||[]).map(i=>({l:LIN[i.k]||{d:i.k,u:''},d:(+i.q)-(teo[i.k]||0)})).filter(x=>Math.abs(x.d)>1e-6);
+  return `<tr data-id="${esc(c.id)}"><td data-l="Fecha">${fdl(c.fecha)} · S${isoWeek(c.fecha)}</td><td data-l="Lugar"><b>${esc(c.finca)}</b><br><span class="mini">${(c.items||[]).length} materiales contados</span></td><td data-l="Diferencias">${df.length?df.slice(0,4).map(x=>`${esc(x.l.d)} <b class="${x.d<0?'tneg':'tpos'}">${x.d>0?'+':''}${nq(x.d)}</b> ${esc(x.l.u)}`).join('<br>')+(df.length>4?`<br><span class="mini">+${df.length-4} más</span>`:''):'<span class="tpos">Todo cuadra ✓</span>'}</td><td data-l="Contó">${esc(c.usr||'')}${c.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`}).join('')||'<tr><td colspan="4" class="mini">Sin conteos todavía</td></tr>')+'</tbody>'}
+$('#cnList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.conteos.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(!me.super)return soloSuper();
+ cnDraft={id:d.id,fecha:d.fecha,finca:d.finca,items:JSON.parse(JSON.stringify(d.items||[])).map(i=>({k:i.k,q:i.q,fix:true})),obs:d.obs||'',editing:true};await saveCn();cnForm();scrollTo({top:0,behavior:'smooth'})};
+
+/* ================= ALÍCUOTAS: transferencias ================= */
+/* De una finca (o la Bodega central) a otra finca, a la Bodega central, o de vuelta a Palmar. Resta en el origen y suma en el destino. */
+let tDraft=null;
+const newTransf=()=>({id:uid(),fecha:today(),origen:localStorage.getItem('ali_finca')||misUbic()[0]||'',destino:'',items:[{k:'',q:''}],obs:''});
+const saveT=()=>DB.put('kv',tDraft,'tdraft');
+function tForm(){fillLists();if(tDraft.origen&&!misUbic().includes(tDraft.origen))tDraft.origen=misUbic()[0]||'';$('#tTit').textContent=tDraft.editing?'Transferencia (editar)':'Transferencia de materiales';$('#tOrig').value=tDraft.origen;$('#tFecha').value=tDraft.fecha;$('#tObs').value=tDraft.obs||'';$('#tErr').textContent='';
+ $('#tDel').classList.toggle('hide',!(tDraft.editing&&me&&me.super));renderT()}
+function renderT(){const ds=ubicaciones().filter(u=>u!==tDraft.origen).concat(DEVOL);$('#tDest').innerHTML=opts(ds,tDraft.destino,'Elija a dónde va…');
+ const sal=saldoAl(tDraft.origen,tDraft.fecha);const it=tDraft.items;
+ $('#tItems').innerHTML='<thead><tr><th>Material</th><th>Unidad</th><th class="n">Saldo en origen</th><th class="n">Cantidad</th><th></th></tr></thead><tbody>'+it.map((i,n)=>{const l=LIN[i.k]||{};const s=sal[i.k]||0;const over=i.k&&+i.q>s+1e-9;
+  return `<tr data-i="${n}"><td><select class="tk"><option value="">—</option>${linOpts(i.k)}</select></td><td>${esc(l.u||'')}</td><td class="n ${cls(s)}">${i.k?nq(s):''}</td><td class="n"><input class="q tq" type="number" inputmode="decimal" step="any" min="0" value="${esc(i.q)}">${over?'<br><span class="mini tneg">más de lo que hay</span>':''}</td><td><button type="button" class="btn sm tx" ${it.length<2?'disabled':''}>×</button></td></tr>`}).join('')+'</tbody>'}
+$('#tItems').onchange=e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const i=tDraft.items[+r.dataset.i];if(e.target.classList.contains('tk'))i.k=e.target.value;if(e.target.classList.contains('tq'))i.q=e.target.value;saveT();renderT()};
+$('#tItems').onclick=e=>{const b=e.target.closest('.tx');if(!b||tDraft.items.length<2)return;tDraft.items.splice(+b.closest('tr').dataset.i,1);saveT();renderT()};
+$('#tAdd').onclick=()=>{tDraft.items.push({k:'',q:''});saveT();renderT();setTimeout(()=>$('#tItems tbody tr:last-child select').focus(),30)};
+[['#tOrig','origen'],['#tDest','destino'],['#tFecha','fecha'],['#tObs','obs']].forEach(([s,k])=>$(s).addEventListener('input',e=>{tDraft[k]=e.target.value;if(k==='origen'&&tDraft.destino===tDraft.origen)tDraft.destino='';if(k!=='obs')renderT();saveT()}));
+$('#tNew').onclick=async()=>{tDraft=newTransf();await saveT();tForm()};
+$('#tForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#tErr').textContent=m};const items=tDraft.items.filter(i=>i.k&&+i.q>0).map(i=>({k:i.k,q:+i.q}));
+ if(!tDraft.origen)return err('Elija de dónde sale');if(!tDraft.destino)return err('Elija a dónde va');if(tDraft.destino===tDraft.origen)return err('El origen y el destino son el mismo');
+ if(!items.length)return err('Agregue al menos un material con cantidad');if(tDraft.items.some(i=>+i.q>0&&!i.k))return err('Hay filas sin material: elíjalo o quítelas');
+ const old=D.transf.find(x=>x.id===tDraft.id);if(old&&!me.super)return err('Solo el superusuario puede modificar una transferencia guardada');
+ const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{id:tDraft.id,fecha:tDraft.fecha,origen:tDraft.origen,destino:tDraft.destino,items,obs:String(tDraft.obs||'').trim()});if(old)d.edit={usr:me.nombre,t:Date.now()};
+ localStorage.setItem('ali_finca',d.origen);await saveDoc('transf',d);tDraft=newTransf();await saveT();tForm();tList();toast('Transferencia guardada')};
+$('#tDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.transf.find(x=>x.id===tDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('transf',d)}tDraft=newTransf();await saveT();tForm();tList();toast('Transferencia eliminada')});
+function tList(){const U=misUbic();const L=D.transf.filter(t=>vivo(t)&&(U.includes(t.origen)||U.includes(t.destino))).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
+ $('#tList').innerHTML='<thead><tr><th>Fecha</th><th>De → A</th><th>Materiales</th><th>Registró</th></tr></thead><tbody>'+(L.map(t=>`<tr data-id="${esc(t.id)}"><td data-l="Fecha">${fdl(t.fecha)} · S${isoWeek(t.fecha)}</td><td data-l="De → A"><b>${esc(t.origen)}</b> → <b>${esc(t.destino)}</b></td><td data-l="Materiales">${(t.items||[]).map(i=>`${esc((LIN[i.k]||{}).d||i.k)} <b>${nq(i.q)}</b> ${esc((LIN[i.k]||{}).u||'')}`).join('<br>')}</td><td data-l="Registró">${esc(t.usr||'')}${t.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="mini">Sin transferencias todavía</td></tr>')+'</tbody>'}
+$('#tList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.transf.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(!me.super)return soloSuper();
+ tDraft={id:d.id,fecha:d.fecha,origen:d.origen,destino:d.destino,items:JSON.parse(JSON.stringify(d.items||[])),obs:d.obs||'',editing:true};await saveT();tForm();scrollTo({top:0,behavior:'smooth'})};
+
 /* ================= ALÍCUOTAS: saldos de una finca ================= */
-function saldos(){const F=$('#sFinca').value||myFincas()[0];if(!$('#sHasta').value)$('#sHasta').value=today();if(!$('#sDesde').value)$('#sDesde').value=monday(today());
+function saldos(){const F=$('#sFinca').value||misUbic()[0];if(!$('#sHasta').value)$('#sHasta').value=today();if(!$('#sDesde').value)$('#sDesde').value=monday(today());
  const de=$('#sDesde').value,ha=$('#sHasta').value;if(!F){$('#sTable').innerHTML='';return}
- const ini=saldoAl(F,addDays(de,-1)),m=movs(F,de,ha),fin={};ALI.lineas.forEach(l=>fin[l.k]=(ini[l.k]||0)+(m.rec[l.k]||0)-(m.ali[l.k]||0));const L=lineasCon(ini,m.rec,m.ali);
- $('#sTable').innerHTML=L.length?`<thead><tr><th>Material</th><th>Código</th><th>Unidad</th><th class="n">Saldo anterior</th><th class="n">Recibido en guías</th><th class="n">Alícuota cortes</th><th class="n">Saldo</th></tr></thead><tbody>`+L.map(l=>`<tr><td>${esc(l.d)}</td><td>${esc(l.cod)}</td><td>${esc(l.u)}</td><td class="n">${nq(ini[l.k])}</td><td class="n">${nq(m.rec[l.k])}</td><td class="n">${nq(m.ali[l.k])}</td><td class="n ${cls(fin[l.k])}">${nq(fin[l.k])}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="mini">Sin guías Palmar ni cortes para esta finca.</td></tr></tbody>'}
+ const ini=saldoAl(F,addDays(de,-1)),m=movs(F,de,ha),fin=saldoAl(F,ha),nt=neto(m),aj={};ALI.lineas.forEach(l=>{const v=(fin[l.k]||0)-(ini[l.k]||0)-(nt[l.k]||0);if(Math.abs(v)>1e-9)aj[l.k]=v});
+ const L=lineasCon(ini,m.rec,m.ali,m.tin,m.tout,aj,fin);
+ const uc=D.conteos.filter(c=>vivo(c)&&c.finca===F&&c.fecha<=ha).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];
+ $('#sTable').innerHTML=L.length?`<thead><tr><th>Material</th><th>Unidad</th><th class="n">Saldo anterior</th><th class="n">Recibido en guías</th><th class="n">Transf. recibidas</th><th class="n">Transf. enviadas</th><th class="n">Alícuota cortes</th><th class="n">Ajuste por conteo</th><th class="n">Saldo</th></tr></thead><tbody>`+L.map(l=>`<tr><td>${esc(l.d)} <span class="mini">${esc(l.cod)}</span></td><td>${esc(l.u)}</td><td class="n">${nq(ini[l.k])}</td><td class="n">${nq(m.rec[l.k])}</td><td class="n">${nq(m.tin[l.k])}</td><td class="n">${nq(m.tout[l.k])}</td><td class="n">${nq(m.ali[l.k])}</td><td class="n ${cls(aj[l.k]||0)}">${aj[l.k]?nq(aj[l.k]):''}</td><td class="n ${cls(fin[l.k]||0)}"><b>${nq(fin[l.k])}</b></td></tr>`).join('')+'</tbody>'+(uc?`<tfoot><tr><td colspan="9" class="mini">Último saldo real contado: ${fdl(uc.fecha)} (${esc(uc.usr||'')}).</td></tr></tfoot>`:''):'<tbody><tr><td class="mini">Sin movimientos para este lugar.</td></tr></tbody>'}
 ['#sFinca','#sDesde','#sHasta'].forEach(s=>$(s).addEventListener('input',saldos));
 
 /* ================= ALÍCUOTAS: consolidado (superusuario) ================= */
-function semanas(){const s=new Set([monday(today())]);D.palmar.concat(D.cortes).filter(vivo).forEach(d=>s.add(monday(d.fecha)));return [...s].sort().reverse()}
+function semanas(){const s=new Set([monday(today())]);D.palmar.concat(D.cortes,D.conteos,D.transf).filter(vivo).forEach(d=>s.add(monday(d.fecha)));return [...s].sort().reverse()}
 const semLbl=m=>{const e=addDays(m,6);return `Semana ${isoWeek(m)} · ${fdl(m).replace(/ \d{4}$/,'')} – ${fdl(e)}`};
 let xData=null;
 function consolidado(){const v=$('#xSem').value;$('#xSem').innerHTML=semanas().map(m=>`<option value="${m}">${esc(semLbl(m))}</option>`).join('');if(v)$('#xSem').value=v;
  const m0=$('#xSem').value,dias=[0,1,2,3,4,5,6].map(i=>addDays(m0,i)),fin=dias[6],ver=$('#xVer').value;
- const fincas=fincasAll().filter(f=>D.palmar.concat(D.cortes).some(d=>vivo(d)&&d.finca===f&&d.fecha<=fin));
+ const fincas=ubicaciones().filter(f=>tieneMov(f,fin));
  const per={};let html='';const csv=[[semLbl(m0)]];
  for(const f of fincas){const ini=saldoAl(f,addDays(m0,-1)),dia=dias.map(d=>saldoAl(f,d)),mv=movs(f,m0,fin);per[f]=dia[6];
-  const L=lineasCon(ini,mv.rec,mv.ali,dia[6]);if(!L.length)continue;
-  if(ver==='dia'){html+=`<div class="card tw xfin"><h3>${esc(f)}</h3><table class="mat"><thead><tr><th>Material</th><th class="n">Saldo inicial</th>${dias.map((d,i)=>`<th class="n">${DIA3[i]} ${+d.slice(8)}</th>`).join('')}<th class="n">Recibido</th><th class="n">Alícuota</th><th class="n">Saldo final</th></tr></thead><tbody>`+
-   L.map(l=>`<tr><td>${esc(l.d)} <span class="mini">${esc(l.u)}</span></td><td class="n">${nq(ini[l.k])}</td>${dia.map(s=>`<td class="n ${cls(s[l.k]||0)}">${nq(s[l.k])}</td>`).join('')}<td class="n">${nq(mv.rec[l.k])}</td><td class="n">${nq(mv.ali[l.k])}</td><td class="n ${cls(dia[6][l.k]||0)}"><b>${nq(dia[6][l.k])}</b></td></tr>`).join('')+'</tbody></table></div>';
-   csv.push([],[f],['Material','Unidad','Saldo inicial',...dias.map((d,i)=>DIA3[i]+' '+d),'Recibido','Alicuota','Saldo final']);L.forEach(l=>csv.push([l.d,l.u,ini[l.k]||0,...dia.map(s=>s[l.k]||0),mv.rec[l.k]||0,mv.ali[l.k]||0,dia[6][l.k]||0]))}}
+  const tn={},aj={},nt=neto(mv);addTo(tn,mv.tin);addTo(tn,mv.tout,-1);ALI.lineas.forEach(l=>{const v=(dia[6][l.k]||0)-(ini[l.k]||0)-(nt[l.k]||0);if(Math.abs(v)>1e-9)aj[l.k]=v});
+  const L=lineasCon(ini,mv.rec,mv.ali,tn,aj,dia[6]);if(!L.length)continue;
+  if(ver==='dia'){html+=`<div class="card tw xfin"><h3>${esc(f)}</h3><table class="mat"><thead><tr><th>Material</th><th class="n">Saldo inicial</th>${dias.map((d,i)=>`<th class="n">${DIA3[i]} ${+d.slice(8)}</th>`).join('')}<th class="n">Recibido</th><th class="n">Transf. neta</th><th class="n">Alícuota</th><th class="n">Ajuste conteo</th><th class="n">Saldo final</th></tr></thead><tbody>`+
+   L.map(l=>`<tr><td>${esc(l.d)} <span class="mini">${esc(l.u)}</span></td><td class="n">${nq(ini[l.k])}</td>${dia.map(s=>`<td class="n ${cls(s[l.k]||0)}">${nq(s[l.k])}</td>`).join('')}<td class="n">${nq(mv.rec[l.k])}</td><td class="n">${tn[l.k]?nq(tn[l.k]):''}</td><td class="n">${nq(mv.ali[l.k])}</td><td class="n ${cls(aj[l.k]||0)}">${aj[l.k]?nq(aj[l.k]):''}</td><td class="n ${cls(dia[6][l.k]||0)}"><b>${nq(dia[6][l.k])}</b></td></tr>`).join('')+'</tbody></table></div>';
+   csv.push([],[f],['Material','Unidad','Saldo inicial',...dias.map((d,i)=>DIA3[i]+' '+d),'Recibido','Transf neta','Alicuota','Ajuste conteo','Saldo final']);L.forEach(l=>csv.push([l.d,l.u,ini[l.k]||0,...dia.map(s=>s[l.k]||0),mv.rec[l.k]||0,tn[l.k]||0,mv.ali[l.k]||0,aj[l.k]||0,dia[6][l.k]||0]))}}
  const FF=Object.keys(per),L=lineasCon(...Object.values(per));
  const tot=k=>FF.reduce((s,f)=>s+(per[f][k]||0),0);
  html=`<div class="card tw xfin"><h3>Consolidado de la semana · saldo al ${fdl(fin)}</h3>`+(L.length?`<table class="mat"><thead><tr><th>Material</th><th>Unidad</th>${FF.map(f=>`<th class="n">${esc(f)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+L.map(l=>`<tr><td>${esc(l.d)}</td><td>${esc(l.u)}</td>${FF.map(f=>`<td class="n ${cls(per[f][l.k]||0)}">${nq(per[f][l.k])}</td>`).join('')}<td class="n ${cls(tot(l.k))}"><b>${nq(tot(l.k))}</b></td></tr>`).join('')+'</tbody></table>':'<p class="mini">Sin movimientos.</p>')+'</div>'+html;
  csv.splice(1,0,[],['CONSOLIDADO SEMANAL (saldo al '+fin+')'],['Material','Unidad',...FF,'Total'],...L.map(l=>[l.d,l.u,...FF.map(f=>per[f][l.k]||0),tot(l.k)]));
- $('#xBody').innerHTML=html+'<p class="mini">Verde = sobra · rojo = falta (se usó más de lo recibido).</p>';xData={m0,csv}}
+ const dif=difConteos(m0,fin);if(dif.length){html+=`<div class="card tw xfin"><h3>Diferencias del saldo real contra el sistema</h3><table class="mat"><thead><tr><th>Fecha</th><th>Lugar</th><th>Material</th><th class="n">Según sistema</th><th class="n">Real en bodega</th><th class="n">Diferencia</th><th>Contó</th></tr></thead><tbody>`+dif.map(r=>`<tr><td>${fdl(r.fecha)}</td><td>${esc(r.finca)}</td><td>${esc(r.l.d)} <span class="mini">${esc(r.l.u)}</span></td><td class="n">${nq(r.teo)}</td><td class="n">${nq(r.real)}</td><td class="n ${cls(r.dif)}"><b>${nq(r.dif)}</b></td><td>${esc(r.usr)}</td></tr>`).join('')+'</tbody></table></div>';
+  csv.push([],['DIFERENCIAS SALDO REAL VS SISTEMA'],['Fecha','Lugar','Material','Unidad','Segun sistema','Real','Diferencia','Conto']);dif.forEach(r=>csv.push([r.fecha,r.finca,r.l.d,r.l.u,r.teo,r.real,r.dif,r.usr]))}
+ $('#xBody').innerHTML=html+'<p class="mini">Verde = sobra · rojo = falta. Ajuste conteo = diferencia entre el saldo real contado en bodega y lo que decía el sistema.</p>';xData={m0,csv}}
+/* Para cada conteo: qué decía el sistema ese día (sin ese conteo) contra lo contado. Solo materiales con diferencia. */
+function difConteos(desde,hasta){const out=[];D.conteos.filter(c=>vivo(c)&&c.fecha>=desde&&c.fecha<=hasta).sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.finca.localeCompare(b.finca)).forEach(c=>{const teo=saldoAl(c.finca,c.fecha,c.id);
+ (c.items||[]).forEach(i=>{if(!i.k||i.q===''||i.q==null)return;const t=teo[i.k]||0,dd=(+i.q)-t;if(Math.abs(dd)>1e-6)out.push({fecha:c.fecha,finca:c.finca,l:LIN[i.k]||{d:i.k,u:''},teo:t,real:+i.q,dif:dd,usr:c.usr||''})})});return out}
 ['#xSem','#xVer'].forEach(s=>$(s).addEventListener('input',consolidado));
 $('#xCsv').onclick=()=>{if(xData)csvDl(`saldos-semana-${isoWeek(xData.m0)}-${xData.m0.slice(0,4)}.csv`,xData.csv.map(r=>r.map(v=>typeof v==='number'?String(Math.round(v*1000)/1000).replace('.',','):v)))};
 $('#xPrint').onclick=()=>print();
@@ -521,7 +607,7 @@ document.addEventListener('click',async e=>{if(!e.target.closest('.bInstall'))re
 $('#instClose').onclick=()=>$('#instdlg').close();
 
 /* ================= navegación: Despachos (Cargue, Guías, Historial) · Alícuotas (Guía, Corte, Saldos, Consolidado) · Ajustes ================= */
-const VIEWS={cargue:['desp','despachos'],pendientes:['desp','desp*'],historial:['desp','desp*'],palmar:['ali','alicuotas'],corte:['ali','alicuotas'],saldos:['ali','alicuotas'],consolidado:['ali','__super'],ajustes:['cfg','__super']};
+const VIEWS={cargue:['desp','despachos'],pendientes:['desp','desp*'],historial:['desp','desp*'],palmar:['ali','alicuotas'],corte:['ali','alicuotas'],conteo:['ali','alicuotas'],transf:['ali','alicuotas'],saldos:['ali','alicuotas'],consolidado:['ali','__super'],ajustes:['cfg','__super']};
 const firstOf=g=>{const ks=Object.keys(VIEWS).filter(k=>VIEWS[k][0]===g&&can(VIEWS[k][1]));if(g==='desp'&&ks.includes('pendientes')&&!can('despachos'))return 'pendientes';return ks[0]};
 function badge(){const n=D.guias.filter(g=>g.estado==='pendiente').length;document.querySelectorAll('.pbadge,#pBadge').forEach(b=>{b.textContent=n;b.classList.toggle('hide',!n)});document.title=(n?`(${n}) `:'')+'Viesfrut · Despachos y alícuotas'}
 function route(){if(!me)return;let v=location.hash.slice(1);if(!VIEWS[v]||!can(VIEWS[v][1]))v=firstOf('desp')||firstOf('ali')||firstOf('cfg');if(!v)return;const g=VIEWS[v][0];
@@ -532,16 +618,16 @@ function route(){if(!me)return;let v=location.hash.slice(1);if(!VIEWS[v]||!can(V
  const kids=[...document.querySelectorAll(`#nav .kids[data-g="${g}"] a`)].filter(a=>!a.classList.contains('hide'));
  $('#subnav').innerHTML=kids.length>1?kids.map(a=>`<a href="${a.getAttribute('href')}" class="${a.getAttribute('href')==='#'+v?'act':''}">${esc(a.textContent)}${a.getAttribute('href')==='#pendientes'?'<i class="badge pbadge hide"></i>':''}</a>`).join(''):'';
  badge();
- ({cargue:renderCThumbs,pendientes,historial,palmar:()=>{palForm();palList()},corte:()=>{corteForm();corteList()},saldos,consolidado,ajustes:fillLists}[v])()}
-function refresh(){badge();fillLists();const v=location.hash.slice(1);if(v==='pendientes')pendientes();if(v==='historial')historial();if(v==='palmar')palList();if(v==='corte')corteList();if(v==='saldos')saldos();if(v==='consolidado')consolidado()}
+ ({cargue:renderCThumbs,pendientes,historial,palmar:()=>{palForm();palList()},corte:()=>{corteForm();corteList()},conteo:()=>{cnForm();cnList()},transf:()=>{tForm();tList()},saldos,consolidado,ajustes:fillLists}[v])()}
+function refresh(){badge();fillLists();const v=location.hash.slice(1);if(v==='pendientes')pendientes();if(v==='historial')historial();if(v==='palmar')palList();if(v==='corte')corteList();if(v==='conteo'){renderCn();cnList()}if(v==='transf'){renderT();tList()}if(v==='saldos')saldos();if(v==='consolidado')consolidado()}
 addEventListener('hashchange',route);
 addEventListener('online',()=>syncSoon(800));addEventListener('offline',()=>syncUI());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)syncSoon(500)});
 setInterval(()=>{if(me&&!DBX.busy)syncNow(false)},60000);
 
 (async()=>{const c=await DB.get('kv','cfg');if(c)cfg=Object.assign(cfg,c);const gc=await DB.get('kv','gcfg');if(gc)gcfg=Object.assign(gcfg,gc);migrate();
- D.guias=(await DB.all('guias')).map(g=>Object.assign(g,{col:'guias'}));const docs=await DB.all('docs');D.palmar=docs.filter(d=>d.col==='palmar');D.cortes=docs.filter(d=>d.col==='cortes');
- draft=await DB.get('kv','draft')||newDraft();pDraft=await DB.get('kv','pdraft')||newPal();kDraft=await DB.get('kv','kdraft')||newCorte();
+ D.guias=(await DB.all('guias')).map(g=>Object.assign(g,{col:'guias'}));const docs=await DB.all('docs');D.palmar=docs.filter(d=>d.col==='palmar');D.cortes=docs.filter(d=>d.col==='cortes');D.conteos=docs.filter(d=>d.col==='conteos');D.transf=docs.filter(d=>d.col==='transf');
+ draft=await DB.get('kv','draft')||newDraft();pDraft=await DB.get('kv','pdraft')||newPal();kDraft=await DB.get('kv','kdraft')||newCorte();cnDraft=await DB.get('kv','cndraft')||newConteo();tDraft=await DB.get('kv','tdraft')||newTransf();
  if(!cfg.users.length||!dbxOn())await bootEval();
  draftToForm();instUI();syncUI();
  const sid=localStorage.getItem('gui_sess');const u=sid&&cfg.users.find(x=>x.id===sid&&x.act!==false);
