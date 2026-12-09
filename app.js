@@ -152,7 +152,7 @@ const saveCfg=async()=>{await DB.put('kv',cfg,'cfg');if(typeof syncSoon==='funct
 const fillSel=(el,arr,all)=>{const v=el.value;el.innerHTML=(all?`<option value="">${esc(all)}</option>`:'')+arr.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('');if([...el.options].some(o=>o.value===v))el.value=v};
 const myFincas=()=>{const all=Object.keys(cfg.fincas);return me&&!me.super&&me.fincas&&me.fincas.length?all.filter(f=>me.fincas.includes(f)):all};
 function fillAll(){const fl=Object.keys(cfg.fincas).map(f=>[f,f]);const mf=myFincas().map(f=>[f,f]);fillSel($('#fFinca'),mf);fillSel($('#mFinca'),mf);fillSel($('#dFinca'),fl);fillSel($('#tFinca'),mf,'Todas las fincas');fillSel($('#hFinca'),mf,'Todas');fillSel($('#oFinca'),fl,'Todas');
- const tl=cfg.tpls.map(t=>[t.id,t.nombre]);fillSel($('#fTpl'),tl);fillSel($('#hTpl'),tl,'Todas');fillSel($('#dupFrom'),tl,'Labor en blanco');
+ const tl=cfg.tpls.map(t=>[t.id,t.nombre]);fillSel($('#fTpl'),tl);document.querySelectorAll('.pTpl:not(#fTpl),#aTpl').forEach(s=>{const v=s.value;s.innerHTML=$('#fTpl').innerHTML;if(v)s.value=v});fillSel($('#hTpl'),tl,'Todas');fillSel($('#dupFrom'),tl,'Labor en blanco');
  if(me)$('#fEvr').value=me.nombre;fillLotes()}
 function fillLotes(){const F=$('#fFinca').value;fillSel($('#fLote'),(cfg.fincas[F]||[]).map(l=>[l,l]));
  const ops=cfg.ops.filter(o=>o.act!==false&&(!o.fincas||!o.fincas.length||o.fincas.includes(F)));$('#opList').innerHTML=ops.map(o=>`<option value="${esc(opLabel(o))}">`).join('')}
@@ -164,10 +164,33 @@ const saveDraft=()=>draft?DB.put('kv',draft,'draft'):DB.del('kv','draft');
 let dTimer;const saveDraftSoon=()=>{clearTimeout(dTimer);dTimer=setTimeout(saveDraft,400)};
 $('#fFinca').onchange=()=>{fillLotes();localStorage.setItem('evl_finca',$('#fFinca').value)};
 $('#fLote').onchange=()=>{$('#fLote').dataset.auto='no'};
-$('#bStart').onclick=async()=>{if(!can('evaluar')){toast('Su usuario no tiene permiso para evaluar');return}const op=$('#fOp').value.trim(),evr=me.nombre;if(!op){toast('Escriba o elija el operario');return}
- if(!cfg.ops.some(o=>opLabel(o)===op)&&can('operarios')){const ok=$('#bStart').dataset.sure;if(!ok){$('#bStart').dataset.sure=1;toast('Ese operario no está en la lista. Pulse otra vez para continuar igual.');return}}delete $('#bStart').dataset.sure;
- const t=tplOf($('#fTpl').value);const f=gps.fix&&Date.now()-gps.fix.t<60000?gps.fix:null;
- draft={id:uid(),fecha:$('#fFecha').value||today(),finca:$('#fFinca').value,lote:$('#fLote').value,tpl:t.id,labor:t.nombre,op,evr,evrId:me.id,ans:{},obs:'',acc:'',fotos:[],t0:Date.now(),track:f?[[f.lat,f.lng,f.t,Math.round(f.acc)]]:[]};
+/* Varias labores en un mismo recorrido de lote: cada par labor + operario es una evaluación propia (sus criterios, fotos y nota),
+   con el mismo recorrido GPS. Los campos del par activo viven arriba en draft (así funciona todo lo demás sin cambios) y los otros en draft.items. */
+const IKEYS=['id','tpl','labor','op','ans','obs','acc','fotos'];
+const pickItem=d=>{const o={};IKEYS.forEach(k=>o[k]=d[k]);return JSON.parse(JSON.stringify(o))};
+function ensureItems(){if(!draft)return;if(!draft.items){draft.items=[pickItem(draft)];draft.cur=0;draft.grp=draft.grp||draft.id}}
+function stashItem(){ensureItems();draft.items[draft.cur]=pickItem(draft)}
+const newItem=(t,op)=>({id:uid(),tpl:t.id,labor:t.nombre,op,ans:{},obs:'',acc:'',fotos:[]});
+async function useItem(i){stashItem();draft.cur=i;Object.assign(draft,JSON.parse(JSON.stringify(draft.items[i])));await saveDraft();thumbUrls.forEach(URL.revokeObjectURL);thumbUrls=[];await showRun();scrollTo({top:0,behavior:'smooth'})}
+function runTabs(){ensureItems();const el=$('#runTabs');stashItem();
+ el.innerHTML=draft.items.map((it,i)=>{const g=grade(tplOf(it.tpl),it.ans);return `<button type="button" class="rtab${i===draft.cur?' on':''}" data-it="${i}"><b>${esc(it.labor)}</b><span>${esc(opShort(it.op)||it.op)}</span><em class="chip ${g.band?g.band.k:'none'}">${g.nota==null?'–':Math.round(g.nota)+'%'}</em></button>`}).join('')+`<button type="button" class="rtab add" id="bAddTab">+ Labor</button>`;
+ el.classList.toggle('one',draft.items.length<2)}
+$('#runTabs').addEventListener('click',e=>{const b=e.target.closest('[data-it]');if(b){const i=+b.dataset.it;if(i!==draft.cur)useItem(i);return}if(e.target.closest('#bAddTab'))openAdd()});
+function openAdd(){$('#aOp').value='';$('#adddlg').showModal();setTimeout(()=>$('#aTpl').focus(),50)}
+$('#bAddRun').onclick=openAdd;
+$('#addForm').onsubmit=async e=>{if(e.submitter&&e.submitter.value!=='ok')return;e.preventDefault();const op=$('#aOp').value.trim(),t=tplOf($('#aTpl').value);if(!t)return;if(!op){toast('Escriba o elija el operario');return}
+ stashItem();draft.items.push(newItem(t,op));$('#adddlg').close();await useItem(draft.items.length-1);toast('Agregada: '+t.nombre+' · '+(opShort(op)||op))};
+function addPair(tplId){const p=document.createElement('div');p.className='pair';p.innerHTML=`<label>Labor<select class="pTpl">${$('#fTpl').innerHTML}</select></label><label>Operario<input class="pOp" list="opList" autocomplete="off" placeholder="Código o nombre"></label><button type="button" class="pdel" aria-label="Quitar">×</button>`;
+ if(tplId)p.querySelector('select').value=tplId;$('#pairs').appendChild(p);p.querySelector('select').focus();pairsUI()}
+function pairsUI(){const ps=document.querySelectorAll('#pairs .pair');ps.forEach(p=>p.querySelector('.pdel').classList.toggle('hide',ps.length<2))}
+$('#bAddPair').onclick=()=>addPair();
+$('#pairs').addEventListener('click',e=>{const d=e.target.closest('.pdel');if(!d)return;const p=d.closest('.pair');if(p.querySelector('#fTpl')){const n=p.nextElementSibling;if(!n)return;p.querySelector('#fTpl').value=n.querySelector('select').value;p.querySelector('#fOp').value=n.querySelector('input').value;n.remove()}else p.remove();pairsUI()});
+$('#bStart').onclick=async()=>{if(!can('evaluar')){toast('Su usuario no tiene permiso para evaluar');return}const evr=me.nombre;
+ const pairs=[...document.querySelectorAll('#pairs .pair')].map(p=>({t:tplOf(p.querySelector('select').value),op:p.querySelector('input').value.trim()}));
+ if(pairs.some(p=>!p.op)){toast('Escriba o elija el operario de cada labor');return}if(pairs.some(p=>!p.t)){toast('Elija la labor');return}
+ if(pairs.some(p=>!cfg.ops.some(o=>opLabel(o)===p.op))&&can('operarios')){const ok=$('#bStart').dataset.sure;if(!ok){$('#bStart').dataset.sure=1;toast('Hay un operario que no está en la lista. Pulse otra vez para continuar igual.');return}}delete $('#bStart').dataset.sure;
+ const f=gps.fix&&Date.now()-gps.fix.t<60000?gps.fix:null;const items=pairs.map(p=>newItem(p.t,p.op));
+ draft=Object.assign({grp:uid(),fecha:$('#fFecha').value||today(),finca:$('#fFinca').value,lote:$('#fLote').value,evr,evrId:me.id,t0:Date.now(),track:f?[[f.lat,f.lng,f.t,Math.round(f.acc)]]:[],items,cur:0},JSON.parse(JSON.stringify(items[0])));
  await saveDraft();showRun();keepAwake(true);gpsOn();gpsWarn();toast(f?'GPS activado: se está grabando su recorrido':'Iniciada. El recorrido empieza con la primera señal GPS.')};
 gps.subs.add(f=>{gpsWarn();if(!draft||f.acc>80)return;const tr=draft.track,l=tr[tr.length-1];if(!l||hav(l,[f.lat,f.lng])>=4||f.t-l[2]>20000){tr.push([f.lat,f.lng,f.t,Math.round(f.acc)]);saveDraftSoon();runTrk()}});
 function gpsWarn(){const w=$('#gpsWarn');if(!w)return;if(!draft){w.classList.add('hide');return}
@@ -179,7 +202,7 @@ function runTrk(){if(!draft)return;$('#rTrk').textContent=`Recorrido: ${fmtM(tra
 setInterval(runTrk,30000);
 async function showRun(){$('#evStart').classList.add('hide');$('#evRun').classList.remove('hide');const t=tplOf(draft.tpl)||{nombre:draft.labor,crits:[]};
  $('#rTitle').textContent=t.nombre+' · '+draft.lote;$('#rSub').textContent=`${draft.finca} · Operario ${draft.op} · Evalúa ${draft.evr} · inicio ${hhmm(draft.t0)}`;
- $('#fObs').value=draft.obs;$('#fAcc').value=draft.acc;renderCrits();await renderThumbs();if(!miniMap)miniMap=MapView($('#miniMap'));miniMap.set({fc:cfg.geo[draft.finca]||null,tracks:[{pts:draft.track,done:false}],me:gps.fix},true);runTrk()}
+ $('#fObs').value=draft.obs;$('#fAcc').value=draft.acc;renderCrits();await renderThumbs();if(!miniMap)miniMap=MapView($('#miniMap'));miniMap.set({fc:cfg.geo[draft.finca]||null,tracks:[{pts:draft.track,done:false}],me:gps.fix},true);runTrk();runTabs()}
 function renderCrits(){const t=tplOf(draft.tpl);if(!t)return;
  $('#crits').innerHTML=`<div class="card" style="border-left:8px solid ${esc(t.hex)}"><h3>Criterios</h3>`+t.crits.map(c=>{const v=draft.ans[c.id];let ctl='';const sc=critScore(c,v);
   if(c.t==='pct')ctl=`<div class="pct"><input type="range" min="0" max="100" step="1" data-c="${c.id}" value="${v==null||v===''?0:esc(v)}" aria-label="${esc(c.n)}"><input type="number" min="0" max="100" inputmode="numeric" data-c="${c.id}" value="${v==null?'':esc(v)}" placeholder="%" aria-label="Porcentaje ${esc(c.n)}"></div><div class="quick">${[0,50,75,80,90,100].map(q=>`<button type="button" data-q="${q}" data-c="${c.id}">${q}%</button>`).join('')}</div>`;
@@ -198,15 +221,20 @@ function score(){const t=tplOf(draft.tpl);const g=grade(t,draft.ans);const n=g.n
  $('#nota').textContent=n==null?'–':Math.round(n);$('#arc').setAttribute('stroke-dasharray',(g.raw==null?0:g.raw*2.64)+' 264');
  const colr={c1:'var(--b1)',c2:'var(--b2)',c3:'var(--b3)',c4:'var(--b4)'};$('#arc').style.stroke=g.band?colr[g.band.k]:'var(--b5)';
  $('#chip').outerHTML=(g.band?`<div id="chip" class="chip ${g.band.k}">`:'<div id="chip" class="chip none">')+(g.band?esc(g.band.ic+' '+g.band.n):'– Sin calificar')+'</div>';
+ if(draft&&draft.items){const b=document.querySelector('#runTabs .rtab.on em');if(b){b.className='chip '+(g.band?g.band.k:'none');b.textContent=n==null?'–':Math.round(n)+'%'}}
  $('#scoreInfo').innerHTML=(g.band&&g.band.zero&&g.raw?`Promedio real ${g.raw}% → queda en 0 por ${g.crit.length?'falla crítica':'estar bajo '+minPass()+'%'}.<br><br>`:'')+(g.fails.length?'<b>Bajo el mínimo:</b><br>'+g.fails.map(esc).join('<br>'):'Sin criterios bajo el mínimo.')+(g.missing.length?`<br><br>Faltan ${g.missing.length} respuestas obligatorias.`:'')}
-$('#bEnd').onclick=async()=>{const t=tplOf(draft.tpl),g=grade(t,draft.ans);if(g.missing.length){toast('Faltan '+g.missing.length+' respuestas obligatorias');return}
+$('#bEnd').onclick=async()=>{stashItem();
+ for(let i=0;i<draft.items.length;i++){const it=draft.items[i],g=grade(tplOf(it.tpl),it.ans);if(g.missing.length){if(i!==draft.cur)await useItem(i);toast(`${it.labor}: faltan ${g.missing.length} respuestas obligatorias`);return}}
  const f=gps.fix&&Date.now()-gps.fix.t<60000?gps.fix:null;if(f){const l=draft.track[draft.track.length-1];if(!l||l[2]!==f.t)draft.track.push([f.lat,f.lng,f.t,Math.round(f.acc)])}
- const e=Object.assign({},draft,{t1:Date.now(),sem:isoWeek(draft.fecha),hora:hhmm(draft.t0),meta:minPass(),crits:t.crits.map(c=>({id:c.id,n:c.n,t:c.t,p:c.p})),nota:g.nota,raw:g.raw,band:g.band?g.band.k:null,bandN:g.band?g.band.n:'Sin calificar',fails:g.fails,crit:g.crit,dist:Math.round(trackLen(draft.track)),exp:false});
- await DB.put('evals',e);evals=evals.filter(x=>x.id!==e.id).concat(e);draft=null;await saveDraft();keepAwake(false);
- toast(`Guardada: ${Math.round(e.nota)}% · ${e.bandN}`);closeRun();syncSoon(1500)};
+ const t1=Date.now(),dist=Math.round(trackLen(draft.track)),out=[];
+ for(const it of draft.items){const t=tplOf(it.tpl),g=grade(t,it.ans);
+  const e=Object.assign({},it,{grp:draft.grp,fecha:draft.fecha,finca:draft.finca,lote:draft.lote,evr:draft.evr,evrId:draft.evrId,t0:draft.t0,track:draft.track,t1,sem:isoWeek(draft.fecha),hora:hhmm(draft.t0),meta:minPass(),crits:t.crits.map(c=>({id:c.id,n:c.n,t:c.t,p:c.p})),nota:g.nota,raw:g.raw,band:g.band?g.band.k:null,bandN:g.band?g.band.n:'Sin calificar',fails:g.fails,crit:g.crit,dist,exp:false});
+  await DB.put('evals',e);evals=evals.filter(x=>x.id!==e.id).concat(e);out.push(e)}
+ draft=null;await saveDraft();keepAwake(false);
+ toast(out.length>1?`Guardadas ${out.length} evaluaciones: `+out.map(e=>e.labor+' '+Math.round(e.nota)+'%').join(' · '):`Guardada: ${Math.round(out[0].nota)}% · ${out[0].bandN}`);closeRun();syncSoon(1500)};
 $('#bCancel').onclick=async e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Descartar? Pulse otra vez';setTimeout(()=>{delete b.dataset.sure;b.textContent='Descartar'},4000);return}
- for(const id of draft.fotos)await DB.del('fotos',id);draft=null;await saveDraft();keepAwake(false);closeRun()};
-function closeRun(){$('#gpsWarn').classList.add('hide');$('#evRun').classList.add('hide');$('#evStart').classList.remove('hide');$('#fOp').value='';$('#fLote').dataset.auto='';thumbUrls.forEach(URL.revokeObjectURL);thumbUrls=[];$('#bCancel').textContent='Descartar'}
+ stashItem();for(const it of draft.items)for(const id of it.fotos)await DB.del('fotos',id);draft=null;await saveDraft();keepAwake(false);closeRun()};
+function closeRun(){$('#gpsWarn').classList.add('hide');$('#evRun').classList.add('hide');$('#evStart').classList.remove('hide');$('#fOp').value='';document.querySelectorAll('#pairs .pair:not(:first-child)').forEach(p=>p.remove());pairsUI();$('#fLote').dataset.auto='';thumbUrls.forEach(URL.revokeObjectURL);thumbUrls=[];$('#bCancel').textContent='Descartar'}
 
 /* ================= cámara ================= */
 let stream=null,facing='environment';
@@ -645,10 +673,11 @@ function reporte(){const all=repData();rOpts(all);const D=rfilt(all);const rated
  $('#rpList').innerHTML=evTable(D,true);
  // recorridos del evaluador por finca
  const RP=['#2563eb','#9333ea','#ea580c','#0891b2','#be185d','#4d7c0f','#b45309','#0f766e'];
+ const gKeys=L=>[...new Set(L.map(r=>r.e.grp||r.id))],gIdx=(L,r)=>gKeys(L).indexOf(r.e.grp||r.id),uTr=L=>gKeys(L).map((k,i)=>({pts:(L.find(r=>(r.e.grp||r.id)===k).e.track),color:RP[i%RP.length]}));
  const conTr=D.filter(r=>(r.e.track||[]).length>1).sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora));const porF={};conTr.forEach(r=>(porF[r.finca]=porF[r.finca]||[]).push(r));
  const FR=Object.keys(porF).sort();$('#rcR').textContent=conTr.length;
- $('#rpReco').innerHTML=FR.length?(conTr.length>25*FR.length?'<p class="mini noprint">Se muestran los 25 recorridos más recientes por finca. Use el filtro Fecha para ver un día.</p>':'')+FR.map((F,fi)=>{const L=porF[F].slice(0,25);return `<div class="card reco"><div class="row between" style="margin:0 0 8px"><h3 style="margin:0">${esc(F)}</h3><span class="mini">${L.length} recorridos · ${fmtM(L.reduce((s,r)=>s+(r.e.dist||0),0))}</span></div><div class="mapbox noprint" id="rmap${fi}"></div><div class="printonly">${staticMap(cfg.geo[F]||null,L.map((r,i)=>({pts:r.e.track,color:RP[i%RP.length]})),[],700,360)}</div><div class="recol">${L.map((r,i)=>`<button type="button" class="rl" data-id="${esc(r.id)}"><i style="background:${RP[i%RP.length]}"></i><span><b>${esc(r.evr)}</b> · ${esc(r.labor)} · ${esc(r.lote)}<br><span class="mini">${esc(fdl(r.fecha))} ${esc(r.hora)}${r.e.t1?'–'+hhmm(r.e.t1):''} · ${fmtM(r.e.dist||0)} · ${esc(r.trab)}</span></span>${chipK(r.band,r.pct==null?'S/C':Math.round(r.pct)+'%')}</button>`).join('')}</div></div>`}).join('')+'<p class="maplegend"><span><i style="background:#16a34a"></i>Inicio</span><span><i style="background:#dc2626"></i>Fin</span><span><i style="background:#f2c12e;border-radius:3px"></i>Foto</span><span>Cada color es un recorrido</span></p>':'<p class="mini">No hay recorridos GPS con estos filtros.</p>';
- if(rTab==='reco')requestAnimationFrame(()=>FR.forEach((F,fi)=>{const L=porF[F].slice(0,25);const mv=MapView($('#rmap'+fi));mv.set({fc:cfg.geo[F]||null,tracks:L.map((r,i)=>({pts:r.e.track,color:RP[i%RP.length]})),pins:[]},true);photoPins(L.map(r=>r.e)).then(p=>mv.set({pins:p}))}));
+ $('#rpReco').innerHTML=FR.length?(conTr.length>25*FR.length?'<p class="mini noprint">Se muestran los 25 recorridos más recientes por finca. Use el filtro Fecha para ver un día.</p>':'')+FR.map((F,fi)=>{const L=porF[F].slice(0,25);return `<div class="card reco"><div class="row between" style="margin:0 0 8px"><h3 style="margin:0">${esc(F)}</h3><span class="mini">${gKeys(L).length} recorridos · ${L.length} evaluaciones</span></div><div class="mapbox noprint" id="rmap${fi}"></div><div class="printonly">${staticMap(cfg.geo[F]||null,uTr(L),[],700,360)}</div><div class="recol">${L.map((r,i)=>`<button type="button" class="rl" data-id="${esc(r.id)}"><i style="background:${RP[gIdx(L,r)%RP.length]}"></i><span><b>${esc(r.evr)}</b> · ${esc(r.labor)} · ${esc(r.lote)}<br><span class="mini">${esc(fdl(r.fecha))} ${esc(r.hora)}${r.e.t1?'–'+hhmm(r.e.t1):''} · ${fmtM(r.e.dist||0)} · ${esc(r.trab)}</span></span>${chipK(r.band,r.pct==null?'S/C':Math.round(r.pct)+'%')}</button>`).join('')}</div></div>`}).join('')+'<p class="maplegend"><span><i style="background:#16a34a"></i>Inicio</span><span><i style="background:#dc2626"></i>Fin</span><span><i style="background:#f2c12e;border-radius:3px"></i>Foto</span><span>Cada color es un recorrido</span></p>':'<p class="mini">No hay recorridos GPS con estos filtros.</p>';
+ if(rTab==='reco')requestAnimationFrame(()=>FR.forEach((F,fi)=>{const L=porF[F].slice(0,25);const mv=MapView($('#rmap'+fi));mv.set({fc:cfg.geo[F]||null,tracks:uTr(L),pins:[]},true);photoPins(L.map(r=>r.e)).then(p=>mv.set({pins:p}))}));
  $('#rcL').textContent=L.length;$('#rcT').textContent=W.length;$('#rcC').textContent=lab.length;$('#rcE').textContent=D.length;
  document.querySelectorAll('#rTabs button').forEach(b=>b.classList.toggle('on',b.dataset.r===rTab));document.querySelectorAll('#v-reporte .rv').forEach(s=>s.classList.toggle('on',s.id==='r-'+rTab));
  window.__rep=D}

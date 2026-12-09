@@ -53,12 +53,17 @@
    <div class="card grid g3">
     <label>Finca<select id="fFinca"></select></label>
     <label>Lote<select id="fLote"></select></label>
-    <label>Labor<select id="fTpl"></select></label>
-    <label>Operario evaluado<input id="fOp" list="opList" autocomplete="off" placeholder="Código o nombre"><datalist id="opList"></datalist></label>
     <label>Evaluador<input id="fEvr" readonly title="Es el usuario que inició sesión"></label>
     <label>Fecha<input id="fFecha" type="date"></label>
    </div>
-   <p class="gpsline" id="gpsHint">Buscando señal GPS…</p>
+   <div class="card">
+    <h3>Labores a evaluar</h3>
+    <div id="pairs">
+     <div class="pair"><label>Labor<select id="fTpl" class="pTpl"></select></label><label>Operario<input id="fOp" class="pOp" list="opList" autocomplete="off" placeholder="Código o nombre"></label><button type="button" class="pdel hide" aria-label="Quitar">×</button></div>
+    </div>
+    <datalist id="opList"></datalist>
+    <button type="button" class="btn addpair" id="bAddPair">+ Agregar otra labor</button>
+   </div>   <p class="gpsline" id="gpsHint">Buscando señal GPS…</p>
    <p class="gpsline syncTxt" id="syncHint"></p>
    <div class="row"><button class="btn pri big" id="bStart">Iniciar evaluación</button><button class="btn bInstall hide" type="button">Instalar en el teléfono (Android / iPhone)</button></div>
   </div>
@@ -68,6 +73,7 @@
     <div><h1 id="rTitle"></h1><p class="sub" id="rSub"></p></div>
     <div class="trk"><span class="rec"></span><span id="rTrk">Recorrido: 0 m · 0 puntos</span></div>
    </div>
+   <div class="runtabs" id="runTabs"></div>
    <p class="gpswarn hide" id="gpsWarn"></p>
    <div class="evgrid">
     <div>
@@ -82,7 +88,7 @@
       <label>Acción correctiva<textarea id="fAcc" placeholder="Qué se corrige, quién y para cuándo"></textarea></label>
      </div>
      <div class="minimap card"><h3>Recorrido en vivo</h3><div class="mapbox small" id="miniMap"></div></div>
-     <div class="row endrow"><button class="btn pri big" id="bEnd">Finalizar evaluación</button><button class="btn" id="bCancel">Descartar</button></div>
+     <div class="row endrow"><button class="btn pri big" id="bEnd">Finalizar evaluación</button><button class="btn" id="bAddRun">+ Otra labor</button><button class="btn" id="bCancel">Descartar</button></div>
     </div>
     <aside class="card score" id="score">
      <div class="dial"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="trackc"/><circle id="arc" cx="50" cy="50" r="42" class="arc" stroke-dasharray="0 264" transform="rotate(-90 50 50)"/></svg><b id="nota">–</b></div>
@@ -249,6 +255,7 @@
  </form>
 </div>
 <dialog id="accdlg"><form id="accForm" method="dialog"><h3>Activar su usuario en el celular</h3><p class="mini">Confirme su contraseña una sola vez para entrar desde el celular.</p><label>Contraseña<input type="password" id="accPw" autocomplete="current-password"></label><p class="lerr" id="accErr"></p><div class="row end"><button class="btn" value="cancel" formnovalidate>Ahora no</button><button class="btn pri" value="ok">Activar</button></div></form></dialog>
+<dialog id="adddlg"><form id="addForm" method="dialog"><h3>Agregar labor en este lote</h3><label>Labor<select id="aTpl"></select></label><label>Operario<input id="aOp" list="opList" autocomplete="off" placeholder="Código o nombre"></label><div class="row end"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn pri" value="ok">Agregar</button></div></form></dialog>
 <dialog id="udlg"><form id="uForm" method="dialog"></form></dialog>
 <dialog id="odlg"><form id="oForm" method="dialog"></form></dialog>
 <dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn danger hide" id="dlgDel">Borrar evaluación</button><button class="btn" id="dlgPrint">Imprimir</button><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
