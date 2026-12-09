@@ -1,5 +1,5 @@
 // Guarda la app de guías en el teléfono para que abra sin internet.
-const CACHE='guias-v1';
+const CACHE='guias-v2';
 const FILES=['./','index.html','guias.css','guias.js','manifest.webmanifest','../app.css','../icon.svg','../icon-180.png','../icon-192.png','../icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('guias-')&&n!==CACHE).map(n=>caches.delete(n)))).then(()=>self.clients.claim()))});

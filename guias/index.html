@@ -49,6 +49,7 @@
   <div class="card">
    <div class="grid g3">
     <label>Destino<input id="cDest" list="destList" placeholder="Finca o lugar" required></label>
+    <label>Exportador<input id="cExp" list="expList" autocapitalize="characters"></label>
     <label>Fecha<input id="cFecha" type="date" required></label>
     <div><span class="lbl">Vehículo</span><div class="seg" id="cVeh"><button type="button" data-v="camion" class="sel">Camión</button><button type="button" data-v="contenedor">Contenedor</button></div></div>
    </div>
@@ -110,6 +111,7 @@
    <label>Tipos de caja <span class="mini">(uno por línea)</span><textarea id="aTipos" rows="8"></textarea></label>
    <label>Destinos <span class="mini">(uno por línea)</span><textarea id="aDest" rows="8"></textarea></label>
   </div>
+  <div class="card"><label>Exportadores <span class="mini">(uno por línea)</span><textarea id="aExp" rows="3"></textarea></label></div>
   <div class="card"><label>Nombre del grupo de WhatsApp<input id="aGrupo" placeholder="Ej.: Despachos Viesfrut"></label><p class="mini">Se recuerda al momento de enviar.</p></div>
   <div class="row end"><button class="btn pri" id="aSave">Guardar</button></div>
   <p class="mini">Permisos: en la app de Evaluación de labores › Usuarios, marque «Guías: registrar cargues» o «Guías: hacer y cerrar guías».</p>
@@ -119,6 +121,7 @@
 
 <datalist id="destList"></datalist>
 <datalist id="tipoList"></datalist>
+<datalist id="expList"></datalist>
 
 <!-- detalle de un despacho -->
 <dialog id="gdlg"><div id="gBody"></div></dialog>
