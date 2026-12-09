@@ -55,8 +55,8 @@ let cfg={fincas:FINCAS0,tpls:TPL0,ops:[],users:[],bands:BANDS0,zeroCrit:false,ge
 let evals=[];let draft=null;let me=null;
 
 /* ================= usuarios y permisos ================= */
-const PERMS=[['evaluar','Hacer evaluaciones'],['mapa','Ver mapa de recorridos'],['historial','Ver historial'],['tablero','Ver tablero'],['reporte','Ver reporte e imprimir'],['labores','Crear y editar labores'],['operarios','Crear y editar operarios'],['fincas','Editar fincas y mapas'],['respaldo','Exportar e importar datos']];
-const VIEW_PERM={evaluar:'evaluar',mapa:'mapa',historial:'historial',tablero:'tablero',reporte:'reporte',plantillas:'labores',operarios:'operarios',fincas:'fincas',usuarios:'__super',datos:'respaldo'};
+const PERMS=[['evaluar','Hacer evaluaciones'],['mapa','Ver mapa de recorridos'],['historial','Ver historial'],['tablero','Ver tablero'],['reporte','Ver reporte e imprimir'],['labores','Crear y editar labores'],['operarios','Crear y editar operarios'],['fincas','Editar fincas y mapas']];
+const VIEW_PERM={evaluar:'evaluar',mapa:'mapa',historial:'historial',tablero:'tablero',reporte:'reporte',plantillas:'labores',operarios:'operarios',fincas:'fincas',usuarios:'__super',datos:'__super'};
 const can=p=>!!me&&me.act!==false&&(me.super||(p!=='__super'&&me.perms&&me.perms[p]));
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 async function hashPass(pass,salt){salt=salt||hex(crypto.getRandomValues(new Uint8Array(16)));const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:120000},k,256);return{salt,hash:hex(bits)}}
@@ -84,7 +84,7 @@ const grade=(t,a)=>{let w=0,s=0;const fails=[],crit=[],missing=[];for(const c of
  return{raw,nota,band,fails,crit,missing}};
 
 /* ================= red y GPS ================= */
-const netUp=()=>{const on=navigator.onLine;$('#net').classList.toggle('on',on);$('#netTxt').textContent=on?'Con internet · los datos están en este equipo':'Sin internet: todo se guarda en este equipo'};
+const netUp=()=>{const on=navigator.onLine;$('#net').classList.toggle('on',on);$('#mDot').classList.toggle('on',on);$('#mDot').title=on?'Con internet':'Sin internet';$('#netTxt').textContent=on?'Con internet · los datos están en este equipo':'Sin internet: todo se guarda en este equipo'};
 addEventListener('online',netUp);addEventListener('offline',netUp);
 const gps={fix:null,watch:null,subs:new Set()};
 function gpsOn(){if(gps.watch!=null||!navigator.geolocation){if(!navigator.geolocation)$('#gpsHint').textContent='Este navegador no da ubicación GPS.';return}
@@ -261,13 +261,25 @@ function historial(){const r=histRows();$('#hCount').textContent=r.length+' eval
 let dlgUrls=[];
 $('#tHist').onclick=e=>{const tr=e.target.closest('tr[data-id]');if(tr)openEval(tr.dataset.id)};
 let dlgEv=null;
-async function openEval(id){const ev=evals.find(x=>x.id===id);if(!ev)return;dlgEv=ev;
+async function openEval(id){const ev=evals.find(x=>x.id===id);if(!ev)return;dlgEv=ev;$('#dlgDel').classList.toggle('hide',!(me&&me.super));
  $('#dlgBody').innerHTML=`<h3>${esc(ev.labor)} · ${esc(ev.lote)}</h3><p class="mini">${esc(ev.fecha)} ${esc(ev.hora)}${ev.t1?'–'+hhmm(ev.t1):''} · ${esc(ev.finca)} · Operario ${esc(ev.op)} · Evaluó ${esc(ev.evr)} · ${fmtM(ev.dist||0)} recorridos</p><p style="font-size:28px;font-weight:800;margin:6px 0">${Math.round(ev.nota)}% ${chipHtml(cfg.bands.find(b=>b.k===ev.band))}</p>${ev.raw!=null&&ev.raw!==ev.nota?`<p class="mini">Promedio real ${ev.raw}%</p>`:''}<div class="scroll"><table>${(ev.crits||[]).map(c=>`<tr><td>${esc(c.n)}</td><td class="num">${esc(ev.ans[c.id]??'—')}${c.t==='pct'&&ev.ans[c.id]!=null&&ev.ans[c.id]!==''?'%':''}</td></tr>`).join('')}</table></div>${ev.obs?'<p><b>Observaciones:</b> '+esc(ev.obs)+'</p>':''}${ev.acc?'<p><b>Acción correctiva:</b> '+esc(ev.acc)+'</p>':''}<div class="mapbox" id="dlgMap"></div><div class="thumbs" id="dlgFotos"></div>`;
  if(!$('#dlg').open)$('#dlg').showModal();const fs=await fotosOf(ev);fs.forEach(f=>f.tip=`${ev.labor} · ${ev.lote} · ${hhmm(f.t)}`);MapView($('#dlgMap')).set({fc:cfg.geo[ev.finca]||null,tracks:[{pts:ev.track||[]}],pins:fs.filter(f=>f.lat!=null)},true);
  if(!fs.length)$('#dlgFotos').innerHTML='<p class="mini">Sin fotos.</p>';
  for(const f of fs){const u=await fotoUrl(f);const b=document.createElement('button');b.type='button';b.className='thumbbtn';b.onclick=()=>openPhoto(f);if(u){if(u.startsWith('blob:'))dlgUrls.push(u);const i=new Image();i.src=u;i.alt='Foto';b.appendChild(i)}else{b.textContent='Foto en la nube (sin internet)';}$('#dlgFotos').appendChild(b)}}
 $('#dlgPrint').onclick=()=>{if(dlgEv)printEvals([dlgEv])};
-$('#dlgClose').onclick=()=>{$('#dlg').close();dlgUrls.forEach(URL.revokeObjectURL);dlgUrls=[]};
+/* Borrar evaluaciones (solo superusuarios): se borra en este equipo, se anota en la lista compartida 'borradas'
+   para que desaparezca de los demás equipos, y se quitan de Dropbox su archivo de datos y su carpeta de fotos. */
+const borradaIds=()=>new Set((cfg.borradas||[]).map(b=>b.id));
+async function dropLocal(id){for(const f of await DB.byEv(id))await DB.del('fotos',f.id);await DB.del('evals',id);evals=evals.filter(x=>x.id!==id)}
+async function delEval(ev){if(!me||!me.super)return toast('Solo un superusuario puede borrar evaluaciones');
+ if(!confirm('¿Borrar la evaluación de '+ev.labor+' · '+ev.lote+' del '+ev.fecha+' (operario '+opShort(ev.op)+')?\n\nSe borra en todos los equipos y en Dropbox, con sus fotos. No se puede deshacer en la app.'))return;
+ const paths=['/datos/'+ev.fecha.slice(0,7)+'/'+ev.id+'.json'];const fp=((ev.fotosMeta||[])[0]||{}).path||((await DB.byEv(ev.id)).find(f=>f.path)||{}).path;if(fp)paths.push(fp.slice(0,fp.lastIndexOf('/')));
+ const q=(await DB.get('kv','delPend'))||[];q.push(...paths);await DB.put('kv',q,'delPend');
+ cfg.borradas=(cfg.borradas||[]).filter(b=>b.id!==ev.id).concat({id:ev.id,por:me.usuario,t:Date.now()});await dropLocal(ev.id);
+ $('#dlg').close();await saveCfg();route();toast('Evaluación borrada')}
+async function applyBorradas(){const s=borradaIds();for(const e of evals.filter(x=>s.has(x.id)))await dropLocal(e.id)}
+async function delFlush(){const q=(await DB.get('kv','delPend'))||[];while(q.length){try{await dbxRpc('files/delete_v2',{path:q[0]})}catch(e){if(e.status!==409)throw e}q.shift();await DB.put('kv',q,'delPend')}}
+$('#dlgDel').onclick=()=>{if(dlgEv)delEval(dlgEv)};$('#dlgClose').onclick=()=>{$('#dlg').close();dlgUrls.forEach(URL.revokeObjectURL);dlgUrls=[]};
 const csv=()=>{const r=histRows();const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const h=['Fecha','Semana','Hora inicio','Hora fin','Finca','Lote','Labor','Operario','Evaluador','Nota','Promedio real','Calificacion','Bajo minimo','Observaciones','Accion correctiva','Recorrido m','Fotos','Lat inicio','Lng inicio','Lat fin','Lng fin'];
  return '﻿'+[h.join(';')].concat(r.map(e=>{const a=(e.track||[])[0]||[],b=(e.track||[]).slice(-1)[0]||[];return[e.fecha,e.sem,e.hora,e.t1?hhmm(e.t1):'',e.finca,e.lote,e.labor,e.op,e.evr,String(e.nota).replace('.',','),String(e.raw??'').replace('.',','),e.bandN,(e.fails||[]).join(' | '),e.obs,e.acc,e.dist,(e.fotos||[]).length,a[0],a[1],b[0],b[1]].map(q).join(';')})).join('\r\n')};
 $('#bCsv').onclick=()=>download('evaluaciones-'+today()+'.csv',csv(),'text/csv;charset=utf-8');
@@ -365,8 +377,10 @@ function userForm(u,preset){const nuevo=!u;u=u||{id:uid(),nombre:'',usuario:'',s
   if(pw||nuevo){if(pw.length<6)return err('La contraseña debe tener al menos 6 caracteres');if(pw!==$('#uPw2').value)return err('Las contraseñas no coinciden')}
   const supers=cfg.users.filter(x=>x.super&&x.act!==false&&x.id!==u.id).length;if(!nuevo&&u.super&&(!su||!act)&&!supers)return err('Debe quedar al menos un superusuario activo');
   if(u.id===me.id&&!act)return err('No puede desactivar su propio usuario');
+  const oldUsr=nuevo?'':u.usuario;if(!nuevo&&!pw&&act&&u.usuario.toLowerCase()!==usuario.toLowerCase())return err('Al cambiar el usuario escriba también una contraseña, para que pueda entrar desde otros equipos');
   Object.assign(u,{nombre,usuario,super:su,act,perms:Object.fromEntries([...$('#uForm').querySelectorAll('[data-p]')].map(x=>[x.dataset.p,x.checked])),fincas:su?[]:[...$('#uForm').querySelectorAll('[data-f]:checked')].map(x=>x.dataset.f)});
-  if(pw)Object.assign(u,await hashPass(pw));if(nuevo)cfg.users.push(u);await saveCfg();$('#udlg').close();if(u.id===me.id){me=u;applyMe()}usuarios();toast(nuevo?'Usuario creado':'Usuario actualizado')};
+  if(pw)Object.assign(u,await hashPass(pw));if(nuevo)cfg.users.push(u);await saveCfg();
+  if(dbxOn()){try{if(oldUsr&&oldUsr.toLowerCase()!==usuario.toLowerCase())await accQueue({id:await accId(oldUsr),del:true});if(!act)await accQueue({id:await accId(usuario),del:true});else if(pw){await accQueue(await sealFor(usuario,pw));localStorage.setItem('evl_acc_'+u.id+'_'+String(u.hash).slice(0,10),'1')}}catch(x){console.warn(x)}}$('#udlg').close();if(u.id===me.id){me=u;applyMe()}usuarios();toast(nuevo?'Usuario creado':'Usuario actualizado')};
  $('#udlg').showModal();setTimeout(()=>$('#uNom').focus(),50)}
 $('#bNewUser').onclick=()=>userForm();
 $('#bNewEvr').onclick=()=>userForm(null,{evaluar:true,mapa:true,historial:true});
@@ -374,17 +388,55 @@ $('#tUsers').onclick=e=>{const tr=e.target.closest('tr[data-u]');if(tr)userForm(
 document.addEventListener('click',e=>{const b=e.target.closest('dialog button[value=cancel]');if(b){e.preventDefault();b.closest('dialog').close()}});
 
 /* ================= inicio de sesión ================= */
+/* Llavero de acceso: en Dropbox (archivo acceso/acceso.json, publicado como enlace de solo lectura) cada usuario tiene una entrada
+   con la conexión a Dropbox cifrada con SU contraseña (AES-GCM, clave PBKDF2 de 310 000 vueltas). El nombre de usuario va como huella.
+   Así un teléfono o navegador nuevo solo pide usuario y contraseña: abre su entrada, se conecta a Dropbox y baja todo. */
+const ACCESO_URL='https://dl.dropboxusercontent.com/scl/fi/o2w937xq6zx76gipewzw4/acceso.json?rlkey=157iu0j0hyduslgujyjq8deiw&dl=1';
+const ACC_PATH='/acceso/acceso.json';
+const b64e=u8=>{let s='';u8.forEach(b=>s+=String.fromCharCode(b));return btoa(s)};
+const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const accId=u=>sha('evl-usuario:'+String(u).trim().toLowerCase());
+async function aesKey(pass,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:310000},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function sealFor(usuario,pass){const salt=hex(crypto.getRandomValues(new Uint8Array(16)));const iv=crypto.getRandomValues(new Uint8Array(12));
+ const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aesKey(pass,salt),new TextEncoder().encode(JSON.stringify({key:dbxKey(),refresh:cfg.dbx.refresh}))));
+ return{id:await accId(usuario),salt,iv:b64e(iv),ct:b64e(ct)}}
+async function openFor(en,pass){try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(en.iv)},await aesKey(pass,en.salt),b64d(en.ct));return JSON.parse(new TextDecoder().decode(pt))}catch(e){return null}}
+async function accQueue(op){const q=(await DB.get('kv','accPend'))||[];const i=q.findIndex(x=>x.id===op.id);if(i>=0)q.splice(i,1);q.push(op);await DB.put('kv',q,'accPend');syncSoon(1500)}
+async function accFlush(){const q=(await DB.get('kv','accPend'))||[];if(!q.length)return;let doc={v:1,c:[]};
+ try{doc=await (await dbxDown(ACC_PATH)).json()}catch(e){if(e.status!==409)throw e}
+ for(const op of q){doc.c=(doc.c||[]).filter(x=>x.id!==op.id);if(!op.del)doc.c.push(op)}
+ await dbxUp(ACC_PATH,new Blob([JSON.stringify(doc)],{type:'application/json'}));await DB.put('kv',[],'accPend')}
+async function accFetch(){if(!ACCESO_URL)return null;const r=await fetch(ACCESO_URL+(ACCESO_URL.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('acceso '+r.status);return r.json()}
+/* Guarda (cifrada) la entrada de acceso de un usuario cuando se conoce su contraseña: al entrar o al crearlo/cambiarla. */
+async function accRemember(u,pw){if(!dbxOn()||!u)return;const flag='evl_acc_'+u.id+'_'+String(u.hash).slice(0,10);if(localStorage.getItem(flag))return;await accQueue(await sealFor(u.usuario,pw));localStorage.setItem(flag,'1')}
 let setupMode=false;
-function showLogin(){setupMode=!cfg.users.length;$('#login').classList.remove('hide');$('#lErr').textContent='';$('#lPass').value='';$('#lPass2').value='';
- $('#lTitle').textContent=setupMode?'Crear superusuario':'Iniciar sesión';$('#lSub').textContent=setupMode?'Primera vez en este equipo. Este usuario tendrá acceso a todo y podrá crear los demás usuarios. Si ya tiene una configuración exportada, impórtela abajo.':'Funciona sin internet una vez instalada.';
- $('#lNameW').classList.toggle('hide',!setupMode);$('#lPass2W').classList.toggle('hide',!setupMode);$('#lBtn').textContent=setupMode?'Crear y entrar':'Entrar';$('#lPass').autocomplete=setupMode?'new-password':'current-password';
+async function showLogin(){$('#login').classList.remove('hide');$('#lErr').textContent='';$('#lPass').value='';$('#lPass2').value='';
+ let hay=cfg.users.length>0,sinRed=false;
+ if(!hay){try{const d=await accFetch();hay=!!(d&&d.c&&d.c.length)}catch(e){sinRed=true;hay=true}}
+ setupMode=!hay;
+ $('#lTitle').textContent=setupMode?'Crear superusuario':'Iniciar sesión';
+ $('#lSub').textContent=setupMode?'Primera vez: este usuario tendrá acceso a todo y podrá crear los demás usuarios.':(!cfg.users.length?(sinRed?'Primera vez en este equipo: conéctese a internet para entrar. Después funciona sin señal.':'Entre con su usuario y contraseña. La primera vez en este equipo se descarga todo desde la nube.'):'Funciona sin internet una vez instalada.');
+ $('#lNameW').classList.toggle('hide',!setupMode);$('#lPass2W').classList.toggle('hide',!setupMode);$('#lImp').classList.toggle('hide',!setupMode);
+ $('#lBtn').textContent=setupMode?'Crear y entrar':'Entrar';$('#lPass').autocomplete=setupMode?'new-password':'current-password';
  if(setupMode){$('#lName').value=$('#lName').value||'John S';$('#lUser').value=$('#lUser').value||'John S'}else $('#lUser').value=localStorage.getItem('evl_lastUser')||'';
  setTimeout(()=>(setupMode||!$('#lUser').value?$('#lUser'):$('#lPass')).focus(),50)}
+async function checkLocal(usuario,pw){const u=findUser(usuario);if(!u||u.act===false||!u.hash)return null;const h=await hashPass(pw,u.salt);return h.hash===u.hash?u:null}
 $('#loginForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#lErr').textContent=m};const usuario=$('#lUser').value.trim(),pw=$('#lPass').value;
  if(!crypto.subtle)return err('Abra la app desde su dirección https para poder entrar.');
  if(setupMode){const nombre=$('#lName').value.trim();if(!nombre||!usuario)return err('Escriba nombre y usuario');if(pw.length<6)return err('La contraseña debe tener al menos 6 caracteres');if(pw!==$('#lPass2').value)return err('Las contraseñas no coinciden');
   const u=Object.assign({id:uid(),nombre,usuario,super:true,perms:{},fincas:[],act:true},await hashPass(pw));cfg.users.push(u);await saveCfg();return enter(u)}
- const u=findUser(usuario);if(!u||u.act===false)return err('Usuario o contraseña incorrectos');const h=await hashPass(pw,u.salt);if(h.hash!==u.hash)return err('Usuario o contraseña incorrectos');enter(u)};
+ $('#lBtn').disabled=true;$('#lBtn').textContent='Entrando…';
+ try{let u=await checkLocal(usuario,pw);
+  if(!u&&navigator.onLine){ // usuario nuevo en este equipo o contraseña cambiada en otro: buscar en la nube
+   if(!dbxOn()){err('');$('#lBtn').textContent='Conectando con la nube…';let d;try{d=await accFetch()}catch(x){return err('No se pudo llegar a la nube. Revise el internet e intente de nuevo.')}
+    const id=await accId(usuario);const mine=d&&(d.c||[]).find(x=>x.id===id);const cr=mine&&await openFor(mine,pw);
+    if(!cr)return err('Usuario o contraseña incorrectos');cfg.dbx={key:cr.key,refresh:cr.refresh,desde:new Date().toISOString()};await DB.put('kv',cfg,'cfg')}
+   $('#lBtn').textContent='Descargando datos…';
+   try{await syncCfg();await DB.put('kv',cfg,'cfg');fillAll();await pullEvals();await DB.put('kv',cfg,'cfg')}catch(x){console.warn(x);return err('No se pudieron bajar los datos de la nube. Intente de nuevo.')}
+   u=await checkLocal(usuario,pw)}
+  if(!u)return err(navigator.onLine||cfg.users.length?'Usuario o contraseña incorrectos':'Sin internet: la primera vez en este equipo necesita señal.');
+  accRemember(u,pw).catch(()=>{});enter(u)}
+ finally{$('#lBtn').disabled=false;if(!setupMode)$('#lBtn').textContent='Entrar'}};
 function enter(u){me=u;localStorage.setItem('evl_sess',u.id);localStorage.setItem('evl_lastUser',u.usuario);$('#login').classList.add('hide');applyMe();
  route();syncUI();syncSoon(1500);if(draft){location.hash='#evaluar';showRun();keepAwake(true);if(draft.evrId&&draft.evrId!==me.id)toast('Hay una evaluación en curso de otro usuario en este equipo')}}
 function applyMe(){$('#meName').textContent=me.nombre;$('#meRole').textContent=me.super?'Superusuario':'Usuario';
@@ -449,7 +501,7 @@ async function dbxFetch(url,opt){const r=await fetch(url,{method:'POST',body:opt
 const dbxRpc=(ep,body)=>dbxFetch('https://api.dropboxapi.com/2/'+ep,{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
 const dbxUp=(path,data)=>dbxFetch('https://content.dropboxapi.com/2/files/upload',{headers:{'Content-Type':'application/octet-stream','Dropbox-API-Arg':hdrJson({path,mode:'overwrite',mute:true})},body:data}).then(r=>r.json());
 const dbxDown=path=>dbxFetch('https://content.dropboxapi.com/2/files/download',{headers:{'Dropbox-API-Arg':hdrJson({path})}});
-const SHARED=['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer'];
+const SHARED=['fincas','tpls','ops','users','bands','zeroCrit','geo','geoVer','borradas'];
 const sharedCfg=()=>{const o={};SHARED.forEach(k=>o[k]=cfg[k]);return o};
 const sha=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
 const canEditCfg=()=>!!me&&(me.super||can('operarios')||can('labores')||can('fincas'));
@@ -471,7 +523,7 @@ async function pullEvals(){const d=cfg.dbx;let res,n=0;
  try{res=d.cursor?await dbxRpc('files/list_folder/continue',{cursor:d.cursor}):await dbxRpc('files/list_folder',{path:'/datos',recursive:true,limit:2000})}
  catch(e){if(e.status===409&&!d.cursor)return 0;if(e.status===409&&d.cursor){d.cursor=null;return pullEvals()}throw e}
  const ents=res.entries.slice();while(res.has_more){res=await dbxRpc('files/list_folder/continue',{cursor:res.cursor});ents.push(...res.entries)}
- for(const en of ents){if(en['.tag']!=='file'||!/\.json$/i.test(en.name))continue;const id=en.name.replace(/\.json$/i,'');const loc=evals.find(x=>x.id===id);if(loc&&(!loc.remote||loc.rev===en.rev))continue;
+ for(const en of ents){if(en['.tag']!=='file'||!/\.json$/i.test(en.name))continue;const id=en.name.replace(/\.json$/i,'');if(borradaIds().has(id))continue;const loc=evals.find(x=>x.id===id);if(loc&&(!loc.remote||loc.rev===en.rev))continue;
   const ev=await (await dbxDown(en.path_lower)).json();Object.assign(ev,{remote:true,sync:Date.now(),rev:en.rev});await DB.put('evals',ev);evals=evals.filter(x=>x.id!==id).concat(ev);n++}
  d.cursor=res.cursor;return n}
 let syncT=null;
@@ -480,8 +532,8 @@ async function syncNow(manual){
  if(!dbxOn()){syncUI();if(manual)toast('Primero conecte Dropbox en Respaldo');return}
  if(!navigator.onLine){syncUI();if(manual)toast('Sin internet: se sincroniza sola cuando vuelva la señal');return}
  if(DBX.busy||!me)return;DBX.busy=true;DBX.err='';syncUI('Sincronizando con Dropbox…');let up=0,down=0,cf='';
- try{cf=await syncCfg();
-  for(const e of evals.filter(x=>!x.sync&&!x.remote)){await pushEval(e);up++;syncUI(`Subiendo a Dropbox… ${up}`)}
+ try{cf=await syncCfg();await applyBorradas();await accFlush();if(me.super)await delFlush();
+  for(const e of evals.filter(x=>!x.sync&&!x.remote&&!borradaIds().has(x.id))){await pushEval(e);up++;syncUI(`Subiendo a Dropbox… ${up}`)}
   down=await pullEvals();cfg.dbx.last=Date.now();await DB.put('kv',cfg,'cfg');
  }catch(err){DBX.err=err.auth?err.message:'No se pudo sincronizar con Dropbox; se reintenta sola.';console.warn('Dropbox',err)}
  DBX.busy=false;syncUI();

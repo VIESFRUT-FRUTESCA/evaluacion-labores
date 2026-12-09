@@ -3,19 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#16472d">
-<title>Evaluación de labores</title>
+<meta name="theme-color" content="#2d6420">
+<title>Viesfrut · Evaluación de labores</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Evaluaciones">
+<meta name="apple-mobile-web-app-title" content="Viesfrut">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<header class="mbar"><img src="icon.svg" alt=""><span><b>Viesfrut</b><small>Evaluación de labores</small></span><i class="mdot" id="mDot" title="Estado de conexión"></i></header>
 <div class="shell">
  <aside class="side" id="side">
-  <div class="brand"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M6 25c9 2 19-4 20-17-4 7-11 11-19 11z" fill="#f2c12e"/><path d="M6 25c2-3 6-6 12-8" stroke="#16472d" stroke-width="2" fill="none"/></svg><span>Evaluación<br>de labores</span></div>
+  <div class="brand"><img src="icon.svg" alt=""><span><b>Viesfrut</b><small>Evaluación de labores</small></span></div>
   <nav id="nav">
    <a href="#evaluar"><svg viewBox="0 0 24 24"><path d="M9 3h6v3H9zM5 5h3v2h8V5h3v16H5z"/></svg>Evaluar</a>
    <a href="#mapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/></svg>Mapa</a>
@@ -222,7 +225,7 @@
 <input type="file" id="camFallback" accept="image/*" capture="environment" class="hide">
 <div class="login" id="login">
  <form class="lcard" id="loginForm" autocomplete="on">
-  <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true"><path d="M6 25c9 2 19-4 20-17-4 7-11 11-19 11z" fill="#f2c12e"/><path d="M6 25c2-3 6-6 12-8" stroke="#16472d" stroke-width="2" fill="none"/></svg>
+  <div class="logo"><img src="icon.svg" alt=""><span><b>Viesfrut</b><small>Evaluación de labores</small></span></div>
   <h1 id="lTitle">Iniciar sesión</h1>
   <p class="sub" id="lSub">Funciona sin internet una vez instalada.</p>
   <label id="lNameW" class="hide">Nombre completo<input id="lName" autocomplete="name"></label>
@@ -233,11 +236,12 @@
   <button class="btn pri big" id="lBtn">Entrar</button>
   <label class="btn file" id="lImp">Importar configuración<input type="file" id="lImpFile" accept=".json"></label>
   <button class="btn bInstall hide" type="button">Instalar en el teléfono (Android / iPhone)</button>
+  <div class="trust"><span>Funciona sin internet</span><span>Fotos y GPS</span><span>Respaldo en la nube</span></div>
  </form>
 </div>
 <dialog id="udlg"><form id="uForm" method="dialog"></form></dialog>
 <dialog id="odlg"><form id="oForm" method="dialog"></form></dialog>
-<dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn" id="dlgPrint">Imprimir</button><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
+<dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn danger hide" id="dlgDel">Borrar evaluación</button><button class="btn" id="dlgPrint">Imprimir</button><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
 <dialog id="phdlg" class="phdlg"><img id="phImg" alt="Foto de la evaluación"><p class="mini" id="phTxt"></p><div class="row end"><button class="btn" id="phClose">Cerrar</button></div></dialog>
 <dialog id="instdlg"><h3>Instalar la app en el teléfono</h3>
  <p><b>Android (Chrome):</b> abra esta página en Chrome, toque el menú <b>⋮</b> y elija <b>Instalar app</b> o <b>Agregar a pantalla principal</b>.</p>
