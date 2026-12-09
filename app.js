@@ -424,7 +424,7 @@ function syncIcon(e){return e.remote?'<span class="pill su" title="Hecha en otro
    Cada teléfono trabaja sin internet. Cuando hay señal sube lo pendiente a la carpeta de la app en Dropbox
    y baja lo que hicieron los demás teléfonos. La configuración (usuarios, operarios, labores, fincas, mapas)
    también se comparte por ahí. La conexión usa OAuth con PKCE: no hay ninguna clave secreta en el código. */
-const DBX_KEY='';
+const DBX_KEY='op9snb8kuor4s1r'; // app "Evaluaciones Campo" (carpeta propia en Dropbox › Aplicaciones)
 const DBX={tok:null,exp:0,busy:false,err:''};
 const dbxKey=()=>(cfg.dbx&&cfg.dbx.key)||DBX_KEY;
 function dbxOn(){return !!(cfg.dbx&&cfg.dbx.refresh&&dbxKey())}
