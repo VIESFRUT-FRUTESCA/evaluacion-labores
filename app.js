@@ -409,6 +409,11 @@ async function accFlush(){const q=(await DB.get('kv','accPend'))||[];if(!q.lengt
 async function accFetch(){if(!ACCESO_URL)return null;const r=await fetch(ACCESO_URL+(ACCESO_URL.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('acceso '+r.status);return r.json()}
 /* Guarda (cifrada) la entrada de acceso de un usuario cuando se conoce su contraseña: al entrar o al crearlo/cambiarla. */
 async function accRemember(u,pw){if(!dbxOn()||!u)return;const flag='evl_acc_'+u.id+'_'+String(u.hash).slice(0,10);if(localStorage.getItem(flag))return;await accQueue(await sealFor(u.usuario,pw));localStorage.setItem(flag,'1')}
+/* Conecta este equipo a la nube con la entrada de acceso del usuario y baja todo: configuración, operarios, mapas y evaluaciones. */
+async function cloudJoin(usuario,pw){let d;try{d=await accFetch()}catch(x){return 'net'}
+ const id=await accId(usuario);const mine=d&&(d.c||[]).find(x=>x.id===id);if(!mine)return 'none';const cr=await openFor(mine,pw);if(!cr)return 'bad';
+ cfg.dbx={key:cr.key,refresh:cr.refresh,desde:new Date().toISOString()};await DB.put('kv',cfg,'cfg');$('#lBtn').textContent='Descargando datos…';
+ try{await syncCfg();await DB.put('kv',cfg,'cfg');fillAll();await loadMaps();await pullEvals();await DB.put('kv',cfg,'cfg')}catch(x){console.warn(x);return 'net'}return 'ok'}
 let setupMode=false;
 async function showLogin(){$('#login').classList.remove('hide');$('#lErr').textContent='';$('#lPass').value='';$('#lPass2').value='';
  let hay=cfg.users.length>0,sinRed=false;
@@ -427,14 +432,12 @@ $('#loginForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#lErr').t
   const u=Object.assign({id:uid(),nombre,usuario,super:true,perms:{},fincas:[],act:true},await hashPass(pw));cfg.users.push(u);await saveCfg();return enter(u)}
  $('#lBtn').disabled=true;$('#lBtn').textContent='Entrando…';
  try{let u=await checkLocal(usuario,pw);
-  if(!u&&navigator.onLine){ // usuario nuevo en este equipo o contraseña cambiada en otro: buscar en la nube
-   if(!dbxOn()){err('');$('#lBtn').textContent='Conectando con la nube…';let d;try{d=await accFetch()}catch(x){return err('No se pudo llegar a la nube. Revise el internet e intente de nuevo.')}
-    const id=await accId(usuario);const mine=d&&(d.c||[]).find(x=>x.id===id);const cr=mine&&await openFor(mine,pw);
-    if(!mine)return err(d&&d.c&&d.c.length?'Usuario o contraseña incorrectos':'Este usuario aún no está activado para otros equipos. Entre una vez en el computador donde ya trabaja y acepte «Activar su usuario en el celular».');
-    if(!cr)return err('Usuario o contraseña incorrectos');cfg.dbx={key:cr.key,refresh:cr.refresh,desde:new Date().toISOString()};await DB.put('kv',cfg,'cfg')}
-   $('#lBtn').textContent='Descargando datos…';
-   try{await syncCfg();await DB.put('kv',cfg,'cfg');fillAll();await pullEvals();await DB.put('kv',cfg,'cfg')}catch(x){console.warn(x);return err('No se pudieron bajar los datos de la nube. Intente de nuevo.')}
-   u=await checkLocal(usuario,pw)}
+  if(navigator.onLine&&(!u||!dbxOn())){
+   if(!dbxOn()){$('#lBtn').textContent='Conectando con la nube…';const j=await cloudJoin(usuario,pw);
+    if(j==='ok'){u=await checkLocal(usuario,pw)}
+    else if(!u)return err(j==='net'?'No se pudo llegar a la nube. Revise el internet e intente de nuevo.':j==='bad'?'Usuario o contraseña incorrectos':'Este usuario aún no está activado. En el computador donde ya trabaja, acepte «Activar su usuario en el celular».');
+    else toast('Este equipo todavía no está conectado a la nube: en el computador acepte «Activar su usuario en el celular».')}
+   else{$('#lBtn').textContent='Descargando datos…';try{await syncCfg();await DB.put('kv',cfg,'cfg');fillAll();await pullEvals();await DB.put('kv',cfg,'cfg')}catch(x){console.warn(x)}u=await checkLocal(usuario,pw)}}
   if(!u)return err(navigator.onLine||cfg.users.length?'Usuario o contraseña incorrectos':'Sin internet: la primera vez en este equipo necesita señal.');
   accRemember(u,pw).catch(()=>{});enter(u)}
  finally{$('#lBtn').disabled=false;if(!setupMode)$('#lBtn').textContent='Entrar'}};
@@ -701,7 +704,8 @@ addEventListener('hashchange',route);
 
 (async()=>{await load();await dbxReturn();$('#fFecha').value=today();instUI();syncUI();
  netUp();gpsOn();const sid=localStorage.getItem('evl_sess');const u=sid&&cfg.users.find(x=>x.id===sid&&x.act!==false);
- if(u){me=u;$('#login').classList.add('hide');applyMe();setTimeout(accCheck,4000);const lf=localStorage.getItem('evl_finca');if(cfg.fincas[lf]&&myFincas().includes(lf)){$('#fFinca').value=lf;fillLotes()}route()}else showLogin();
+ if(u&&!dbxOn()&&ACCESO_URL&&navigator.onLine&&!draft){localStorage.removeItem('evl_sess');await showLogin();$('#lSub').textContent='Entre una vez para conectar este equipo con la nube.'}
+ else if(u){me=u;$('#login').classList.add('hide');applyMe();setTimeout(accCheck,4000);const lf=localStorage.getItem('evl_finca');if(cfg.fincas[lf]&&myFincas().includes(lf)){$('#fFinca').value=lf;fillLotes()}route()}else showLogin();
  if(draft&&me){location.hash='#evaluar';showRun();keepAwake(true);toast('Se recuperó la evaluación en curso')}
  if(me)syncSoon(2500);
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
