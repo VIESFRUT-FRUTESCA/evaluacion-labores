@@ -35,3 +35,65 @@
 .tiles span{font-size:12px;color:var(--mut)}
 #hTable tr[data-id]{cursor:pointer}
 @media(max-width:900px){.side-ev{display:none}.item{grid-template-columns:minmax(0,1fr) 100px 44px}.badge{right:calc(50% - 26px);top:2px}}
+/* menú agrupado: Despachos / Alícuotas / Ajustes */
+.kids{display:none;flex-direction:column;gap:2px;margin:0 0 6px 30px}
+.kids.open{display:flex}
+#nav .kids a{min-height:36px;padding:6px 12px;font-size:14px;font-weight:600}
+#nav .kids a.act{background:rgba(255,255,255,.16);color:#fff;box-shadow:none}
+#nav a.grp.act{background:#fff;color:#245218}
+.subnav{display:none;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 12px}
+.subnav a{flex:none;padding:8px 14px;border-radius:20px;border:1px solid var(--line);background:var(--pan);color:var(--ink);text-decoration:none;font-size:14px;font-weight:700;position:relative}
+.subnav a.act{background:var(--grad);color:#fff;border-color:#2a601d}
+.subnav .badge{position:static;margin-left:6px;display:inline-block}
+/* cajas: finca + marca + cantidad */
+.item{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 110px 44px}
+.item.k{grid-template-columns:minmax(0,1fr) 110px 44px}
+/* tablas de materiales */
+table.mat{font-size:13px}
+table.mat td.n,table.mat th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.mat td.neg{color:var(--b4);font-weight:800}
+table.mat td.pos{color:var(--b2);font-weight:800}
+table.mat tfoot td{font-weight:800}
+table.mat input,table.mat select{min-height:36px;padding:4px 8px;font-size:14px;border-radius:10px}
+table.mat .q{width:110px}
+.ocr{font-size:11px;color:var(--mut)}
+.ocr.warn{color:var(--b3);font-weight:700}
+.xfin{margin-top:16px}
+.xfin h3{margin:0 0 6px}
+@media(max-width:900px){
+ .kids{display:none!important}
+ .subnav{display:flex}
+ #nav a.grp{position:relative}
+ .item{grid-template-columns:minmax(0,1fr) 100px 44px;grid-template-areas:"f f x" "m c c"}
+ .item .iFinca{grid-area:f}.item .iTipoL{grid-area:m}.item .iCantL{grid-area:c}.item .x{grid-area:x}
+ .item.k{grid-template-areas:none;grid-template-columns:minmax(0,1fr) 90px 44px}
+}
+@media print{.subnav,.side,.mbar,.ubtn,#v-consolidado .row button{display:none!important}.shell{display:block}main{padding:0}}
+/* ================= Color propio: azul océano → turquesa con acento ámbar (puertos y despachos) ================= */
+@media screen{
+:root{--brand:#0b5fa5;--leaf:light-dark(#0b6bb8,#5cc8f0);--side:#0a3d6b;--yel:#ffb020;
+ --bg:light-dark(#eef5fb,#08131f);--pan:light-dark(#ffffff,#0f1f30);--line:light-dark(#d9e6f2,#1f3348);
+ --grad:linear-gradient(135deg,#14b8c4 0%,#0b6bb8 55%,#1e40af 100%);
+ --sh1:0 1px 2px rgba(10,40,80,.06),0 6px 16px rgba(10,40,80,.08);--sh2:0 2px 6px rgba(10,40,80,.08),0 16px 34px rgba(10,40,80,.15);--sh3:0 6px 12px rgba(5,20,45,.12),0 30px 60px rgba(5,20,45,.28)}
+body{background:radial-gradient(900px 520px at 105% -10%,light-dark(#cdeaf7,#0e2a40),transparent 60%),radial-gradient(700px 420px at -10% 110%,light-dark(#ffe9c2,#2a1f0a),transparent 60%),var(--bg)}
+.side{background:linear-gradient(180deg,#0e7fa8 0%,#0a4f8a 50%,#0b2f5c 100%);box-shadow:6px 0 30px rgba(5,25,55,.25)}
+#nav a.act,#nav a.grp.act{color:#0b4f8a}
+.btn.pri,.btn.pri:where(*){background:var(--grad);border-color:#0b5fa5;box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 -3px 0 rgba(0,0,0,.14) inset,0 10px 22px rgba(11,95,165,.35)}
+.seg button.sel,.subnav a.act{background:var(--grad);border-color:#0b5fa5;color:#fff}
+.side .bInstall{background:#ffb020;border-color:#ffb020;color:#3a2600}
+h1{background:linear-gradient(90deg,#0b5fa5,#14a3b8);-webkit-background-clip:text;background-clip:text;color:transparent}
+@media(prefers-color-scheme:dark){h1{background:linear-gradient(90deg,#7dd3fc,#5eead4);-webkit-background-clip:text;background-clip:text}}
+.card{border-top:3px solid transparent;background-image:linear-gradient(var(--pan),var(--pan)),linear-gradient(90deg,#14b8c4,#0b6bb8,#ffb020);background-origin:border-box;background-clip:padding-box,border-box}
+.tiles div{border-left:4px solid #14b8c4}.tiles div:nth-child(2){border-left-color:#0b6bb8}.tiles div:nth-child(3){border-left-color:#ffb020}
+.gc{border-left:5px solid #ffb020}
+.login{background:radial-gradient(circle at 15% 8%,#22d3ee 0,transparent 42%),radial-gradient(circle at 95% 95%,rgba(255,176,32,.45) 0,transparent 40%),linear-gradient(160deg,#0b6bb8,#0a2547)}
+.logo b,.mbar b{color:#0b5fa5}
+@media(prefers-color-scheme:dark){.logo b,.mbar b{color:#7dd3fc}}
+.badge{background:#ff5a36}
+input,select,textarea{background:light-dark(#f7fbff,#0b1826)}
+}
+@media screen and (max-width:900px){
+ .side{background:linear-gradient(135deg,rgba(14,127,168,.94),rgba(11,47,92,.95));box-shadow:0 14px 34px rgba(5,25,55,.4)}
+ #nav a.grp.act{background:#fff;color:#0b4f8a;box-shadow:0 8px 18px rgba(0,0,0,.25)}
+ .mbar{background:light-dark(rgba(238,245,251,.85),rgba(8,19,31,.85))}
+}

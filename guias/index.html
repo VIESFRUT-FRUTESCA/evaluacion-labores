@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#2d6420">
-<title>Viesfrut · Guías de despacho</title>
+<meta name="theme-color" content="#0b5fa5">
+<title>Viesfrut · Despachos y alícuotas</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../icon-180.png">
@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="guias.css">
 </head>
 <body>
-<header class="mbar"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Guías de despacho</small></span><i class="mdot" id="mDot" title="Estado de conexión"></i></header>
+<header class="mbar"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Despachos y alícuotas</small></span><i class="mdot" id="mDot" title="Estado de conexión"></i></header>
 <button class="ubtn" id="uBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta"><span id="uIni"></span></button>
 <div class="umenu hide" id="uMenu" role="menu">
  <div class="uhead"><b id="uName"></b><span id="uRole"></span></div>
@@ -27,12 +27,13 @@
 </div>
 <div class="shell">
  <aside class="side" id="side">
-  <div class="brand"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Guías de despacho</small></span></div>
+  <div class="brand"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Despachos y alícuotas</small></span></div>
   <nav id="nav">
-   <a href="#cargue" data-p="despachos"><svg viewBox="0 0 24 24"><path d="M2 6h12v9H2zm12 3h4l4 4v2h-8zM6 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm12 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>Cargue</a>
-   <a href="#pendientes" data-p="*"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1v5h5M9 12h8v2H9zm0 4h5v2H9z"/></svg>Guías<i class="badge hide" id="pBadge"></i></a>
-   <a href="#historial" data-p="*"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>Historial</a>
-   <a href="#ajustes" data-p="__super"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1-6h2l1 3 3-1 1 2-2 2 1 3h-2l-2 3-1-1-2 1-2-3H5l1-3-2-2 1-2 3 1z"/></svg>Ajustes</a>
+   <a href="#cargue" data-g="desp" class="grp"><svg viewBox="0 0 24 24"><path d="M2 6h12v9H2zm12 3h4l4 4v2h-8zM6 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm12 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>Despachos<i class="badge hide" id="pBadge"></i></a>
+   <div class="kids" data-g="desp"><a href="#cargue" data-p="despachos">Cargue</a><a href="#pendientes" data-p="desp*">Guías por hacer</a><a href="#historial" data-p="desp*">Historial</a></div>
+   <a href="#palmar" data-g="ali" class="grp"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zm0 2.3L5.5 8 12 11.6 18.5 8zM5 9.7v6.1l6 3.4v-6.2zm14 0l-6 3.3v6.2l6-3.4z"/></svg>Alícuotas</a>
+   <div class="kids" data-g="ali"><a href="#palmar" data-p="alicuotas">Guía Palmar</a><a href="#corte" data-p="alicuotas">Corte</a><a href="#saldos" data-p="alicuotas">Saldos</a><a href="#consolidado" data-p="__super">Consolidado</a></div>
+   <a href="#ajustes" data-g="cfg" class="grp" data-p="__super"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1-6h2l1 3 3-1 1 2-2 2 1 3h-2l-2 3-1-1-2 1-2-3H5l1-3-2-2 1-2 3 1z"/></svg>Ajustes</a>
   </nav>
   <a class="btn sm side-ev" href="../">Evaluación de labores</a>
   <button class="btn sm bInstall hide" type="button">Instalar en el teléfono</button>
@@ -41,6 +42,7 @@
  </aside>
 
  <main id="main">
+ <div class="subnav" id="subnav"></div>
  <!-- CARGUE -->
  <section id="v-cargue" class="hide">
   <h1>Cargue de cajas</h1>
@@ -48,7 +50,7 @@
   <form id="cForm" autocomplete="off" novalidate>
   <div class="card">
    <div class="grid g3">
-    <label>Destino<input id="cDest" list="destList" placeholder="Finca o lugar" required></label>
+    <label>Destino (puerto)<select id="cDest" required></select></label>
     <label>Exportador<input id="cExp" list="expList" autocapitalize="characters"></label>
     <label>Fecha<input id="cFecha" type="date" required></label>
     <div><span class="lbl">Vehículo</span><div class="seg" id="cVeh"><button type="button" data-v="camion" class="sel">Camión</button><button type="button" data-v="contenedor">Contenedor</button></div></div>
@@ -57,7 +59,7 @@
   <div class="card">
    <h3>Cajas</h3>
    <div id="cItems"></div>
-   <div class="row between"><button type="button" class="btn sm" id="cAddItem">+ Otro tipo de caja</button><b id="cTotal" class="tot"></b></div>
+   <div class="row between"><button type="button" class="btn sm" id="cAddItem">+ Otra finca o marca</button><b id="cTotal" class="tot"></b></div>
   </div>
   <div class="card">
    <div class="grid g3">
@@ -96,6 +98,7 @@
    <label>Desde<input type="date" id="hDesde"></label>
    <label>Hasta<input type="date" id="hHasta"></label>
    <label>Destino<select id="hDest"></select></label>
+   <label>Finca<select id="hFinca"></select></label>
    <label>Estado<select id="hEst"><option value="">Todos</option><option value="pendiente">Guía por hacer</option><option value="cerrada">Guía hecha</option><option value="anulada">Anulado</option></select></label>
    <label>Buscar<input id="hBus" placeholder="Placa, chofer, guía…"></label>
   </div>
@@ -104,12 +107,82 @@
   <div class="card tw"><table class="stack" id="hTable"></table></div>
  </section>
 
+
+ <!-- ALÍCUOTAS: GUÍA PALMAR -->
+ <section id="v-palmar" class="hide">
+  <div class="row between"><h1 style="margin:0" id="pTit">Guía Palmar</h1><button class="btn sm" id="pNew">+ Nueva guía</button></div>
+  <form id="pForm" autocomplete="off" novalidate>
+  <div class="card grid g4">
+   <label>Finca<select id="pFinca" required></select></label>
+   <label>Fecha<input id="pFecha" type="date" required></label>
+   <label>N° de guía<input id="pNum" inputmode="numeric"></label>
+  </div>
+  <div class="card">
+   <div class="row between" style="margin:0"><h3 style="margin:0">Foto de la guía</h3><span class="mini" id="pOcrMsg"></span></div>
+   <div class="row" style="margin-top:10px"><label class="btn pri file">📷 Tomar foto<input type="file" id="pCam" accept="image/*" capture="environment"></label><label class="btn file">Archivo o PDF<input type="file" id="pFile" accept="image/*,application/pdf" multiple></label><button type="button" class="btn" id="pLeer">Leer valores</button></div>
+   <div class="thumbs" id="pThumbs"></div>
+  </div>
+  <div class="card tw">
+   <div class="row between" style="margin:0 0 8px"><h3 style="margin:0">Materiales recibidos</h3><button type="button" class="btn sm" id="pAdd">+ Material</button></div>
+   <table class="mat" id="pItems"></table>
+  </div>
+  <label>Observaciones<textarea id="pObs" rows="2"></textarea></label>
+  <p class="lerr" id="pErr"></p>
+  <div class="row end"><button type="button" class="btn danger hide" id="pDel">Anular</button><button type="submit" class="btn pri big">Guardar guía</button></div>
+  </form>
+  <h3 style="margin-top:22px">Últimas guías Palmar</h3>
+  <div class="card tw"><table class="stack" id="pList"></table></div>
+ </section>
+
+ <!-- ALÍCUOTAS: CORTE -->
+ <section id="v-corte" class="hide">
+  <div class="row between"><h1 style="margin:0" id="kTit">Corte del día</h1><button class="btn sm" id="kNew">+ Nuevo corte</button></div>
+  <form id="kForm" autocomplete="off" novalidate>
+  <div class="card grid g4">
+   <label>Finca<select id="kFinca" required></select></label>
+   <label>Fecha<input id="kFecha" type="date" required></label>
+   <label>Contenedores<input id="kCont" type="number" inputmode="numeric" min="0" value="0"></label>
+  </div>
+  <div class="card">
+   <h3>Cajas por marca</h3>
+   <div id="kItems"></div>
+   <div class="row between"><button type="button" class="btn sm" id="kAdd">+ Otra marca</button><b id="kTotal" class="tot"></b></div>
+  </div>
+  <div class="card tw"><h3>Alícuota de materiales</h3><table class="mat" id="kAli"></table></div>
+  <label>Observaciones<textarea id="kObs" rows="2"></textarea></label>
+  <p class="lerr" id="kErr"></p>
+  <div class="row end"><button type="button" class="btn danger hide" id="kDel">Anular</button><button type="submit" class="btn pri big">Guardar corte</button></div>
+  </form>
+  <h3 style="margin-top:22px">Últimos cortes</h3>
+  <div class="card tw"><table class="stack" id="kList"></table></div>
+ </section>
+
+ <!-- ALÍCUOTAS: SALDOS -->
+ <section id="v-saldos" class="hide">
+  <h1>Saldos de materiales</h1>
+  <div class="card grid g4">
+   <label>Finca<select id="sFinca"></select></label>
+   <label>Desde<input type="date" id="sDesde"></label>
+   <label>Hasta<input type="date" id="sHasta"></label>
+  </div>
+  <div class="card tw"><table class="mat" id="sTable"></table></div>
+  <p class="mini">Saldo = saldo anterior + recibido en guías Palmar − alícuota de las cajas cortadas.</p>
+ </section>
+
+ <!-- ALÍCUOTAS: CONSOLIDADO -->
+ <section id="v-consolidado" class="hide">
+  <div class="row between"><h1 style="margin:0">Consolidado de saldos</h1><span class="row"><button class="btn sm" id="xCsv">Excel (CSV)</button><button class="btn sm" id="xPrint">Imprimir</button></span></div>
+  <div class="card grid g4" style="margin-top:12px"><label>Semana<select id="xSem"></select></label><label>Ver<select id="xVer"><option value="dia">Saldo por día y finca</option><option value="sem">Solo consolidado semanal</option></select></label></div>
+  <div id="xBody"></div>
+ </section>
+
  <!-- AJUSTES -->
  <section id="v-ajustes" class="hide">
   <h1>Ajustes</h1>
+  <p class="mini">Destinos = puertos. Puede agregar nuevos en cualquier momento, uno por línea.</p>
   <div class="card grid g2">
-   <label>Tipos de caja <span class="mini">(uno por línea)</span><textarea id="aTipos" rows="8"></textarea></label>
-   <label>Destinos <span class="mini">(uno por línea)</span><textarea id="aDest" rows="8"></textarea></label>
+   <label>Marcas de caja <span class="mini">(una por línea)</span><textarea id="aTipos" rows="8"></textarea></label>
+   <label>Destinos / puertos <span class="mini">(uno por línea)</span><textarea id="aDest" rows="8"></textarea></label>
   </div>
   <div class="card"><label>Exportadores <span class="mini">(uno por línea)</span><textarea id="aExp" rows="3"></textarea></label></div>
   <div class="card"><label>Nombre del grupo de WhatsApp<input id="aGrupo" placeholder="Ej.: Despachos Viesfrut"></label><p class="mini">Se recuerda al momento de enviar.</p></div>
@@ -119,7 +192,6 @@
  </main>
 </div>
 
-<datalist id="destList"></datalist>
 <datalist id="tipoList"></datalist>
 <datalist id="expList"></datalist>
 
@@ -142,7 +214,7 @@
 
 <div class="login" id="login">
  <form class="lcard" id="loginForm" autocomplete="on">
-  <div class="logo"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Guías de despacho</small></span></div>
+  <div class="logo"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Despachos y alícuotas</small></span></div>
   <h1>Iniciar sesión</h1>
   <p class="sub" id="lSub">Mismo usuario y contraseña de Evaluación de labores.</p>
   <label>Usuario<input id="lUser" autocomplete="username" autocapitalize="none" required></label>
@@ -153,6 +225,7 @@
  </form>
 </div>
 <div class="toast" id="toast"></div>
+<script src="alicuotas-data.js"></script>
 <script src="guias.js"></script>
 </body>
 </html>
