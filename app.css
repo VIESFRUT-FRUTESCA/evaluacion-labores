@@ -383,3 +383,5 @@ main>section{animation:sube .35s cubic-bezier(.2,.8,.2,1) both}
 @media print{.ubtn,.umenu,.maplegend.noprint{display:none!important}.filbox{display:none!important}.reco{border:0;padding:0}.recol{grid-template-columns:1fr 1fr}.rl{border-color:#ccc}}
 
 @media screen and (min-width:901px){.ubtn,.umenu{display:none!important}}
+
+.sub:empty{display:none}

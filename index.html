@@ -49,7 +49,7 @@
  <section id="v-evaluar">
   <div id="evStart">
    <h1>Nueva evaluación</h1>
-   <p class="sub">Elija dónde y qué va a evaluar. Funciona también sin internet.</p>
+   
    <div class="card grid g3">
     <label>Finca<select id="fFinca"></select></label>
     <label>Lote<select id="fLote"></select></label>
@@ -151,10 +151,10 @@
     <div class="card"><h3>Puntaje por finca</h3><div id="rpFin" class="bars"></div></div>
     <div class="card"><h3>Calificación por labor</h3><div id="rpLab" class="bars refl"></div></div>
    </div>
-   <div class="card"><h3>Lo que más falla</h3><p class="mini">% de veces que el criterio quedó bajo el mínimo.</p><div id="rpFail" class="bars"></div></div>
+   <div class="card"><h3>Lo que más falla</h3><div id="rpFail" class="bars"></div></div>
    <h2 class="h2">Calificación por persona y labor</h2>
    <div class="rates" id="rpRates"></div>
-   <div class="card"><h3>Para atender</h3><p class="mini">Evaluaciones bajo 90. Toque una para ver fotos.</p><div id="rpFind"></div></div>
+   <div class="card"><h3>Para atender</h3><div id="rpFind"></div></div>
   </div>
   <div class="rv" id="r-reco"><h2 class="h2 printonly">Recorridos del evaluador</h2><div id="rpReco"></div></div>
   <div class="rv" id="r-lotes"><h2 class="h2 printonly">Estado por lote</h2><div class="lotes" id="rpLotes"></div></div>
@@ -166,7 +166,7 @@
 
  <!-- PLANTILLAS -->
  <section id="v-plantillas" class="hide">
-  <div class="row between"><div><h1>Labores y rangos</h1><p class="sub">Cada labor tiene sus criterios. Una labor nueva aparece al instante en Nueva evaluación.</p></div><div class="row"><select id="dupFrom" aria-label="Copiar criterios de"></select><button class="btn pri" id="bNewTpl">Nueva labor</button></div></div>
+  <div class="row between"><div><h1>Labores y rangos</h1></div><div class="row"><select id="dupFrom" aria-label="Copiar criterios de"></select><button class="btn pri" id="bNewTpl">Nueva labor</button></div></div>
   <div class="card"><h3>Rangos de calificación</h3><div id="bandsEd" class="grid g4"></div>
    <label class="chk"><input type="checkbox" id="zeroCrit"> Aplicar también la regla de cero a cada criterio (si un criterio queda bajo el mínimo vale 0)</label></div>
   <div id="tpls"></div>
@@ -197,24 +197,24 @@
    <label>Estado<select id="oEst"><option value="1">Activos</option><option value="0">Inactivos</option><option value="">Todos</option></select></label>
   </div>
   <div class="scroll"><table class="stack" id="tOps2"></table></div>
-  <details class="card" style="margin-top:14px"><summary><b>Agregar varios a la vez</b></summary><p class="mini">Pegue desde Excel: código, nombres, apellidos, cédula (una persona por línea, separados por tabulación o punto y coma). Se asignan a la finca elegida arriba.</p><textarea id="oBulk" rows="6"></textarea><button class="btn" id="bBulk">Agregar</button></details>
+  <details class="card" style="margin-top:14px"><summary><b>Agregar varios a la vez</b></summary><p class="mini">Pegue desde Excel: código, nombres, apellidos, cédula.</p><textarea id="oBulk" rows="6"></textarea><button class="btn" id="bBulk">Agregar</button></details>
  </section>
 
  <!-- USUARIOS -->
  <section id="v-usuarios" class="hide">
-  <div class="row between"><div><h1>Usuarios y permisos</h1><p class="sub">Solo los superusuarios crean usuarios y dan permisos. Un superusuario tiene acceso a todo.</p></div><div class="row"><button class="btn" id="bNewEvr">Nuevo evaluador</button><button class="btn pri" id="bNewUser">Nuevo usuario</button></div></div>
+  <div class="row between"><div><h1>Usuarios y permisos</h1></div><div class="row"><button class="btn" id="bNewEvr">Nuevo evaluador</button><button class="btn pri" id="bNewUser">Nuevo usuario</button></div></div>
   <div class="scroll"><table class="stack" id="tUsers"></table></div>
-  <p class="mini">Los usuarios y permisos viven en cada teléfono. Después de crear o cambiar usuarios, exporte la configuración en Respaldo e impórtela en los teléfonos de los evaluadores.</p>
+  
  </section>
 
  <!-- RESPALDO -->
  <section id="v-datos" class="hide">
   <h1>Copias y Excel</h1>
-  <p class="sub">Todo se sube solo a la nube de la empresa. Aquí puede sacar copias o un Excel cuando lo necesite.</p>
+  
   <div class="grid g3">
    <div class="card"><h3>Sacar una copia</h3><p class="mini" id="expInfo"></p><div class="col"><button class="btn pri" id="bCsv2">Excel de evaluaciones</button><button class="btn" id="bExpAll">Copia completa (con fotos y recorridos)</button><button class="btn" id="bExpNew">Solo lo no exportado</button><button class="btn" id="bExpGeo">Recorridos para Google Earth (GeoJSON)</button></div></div>
-   <div class="card"><h3>Cargar una copia</h3><p class="mini">Las evaluaciones repetidas no se duplican.</p><label class="btn file">Elegir archivo<input type="file" id="impFile" accept=".json" multiple></label></div>
-   <div class="card" id="cfgCard"><h3>Copia de la configuración</h3><p class="mini">Usuarios, operarios, labores, fincas y mapas. Guárdela en un lugar privado.</p><button class="btn" id="bExpCfg">Descargar copia</button></div>
+   <div class="card"><h3>Cargar una copia</h3><label class="btn file">Elegir archivo<input type="file" id="impFile" accept=".json" multiple></label></div>
+   <div class="card" id="cfgCard"><h3>Copia de la configuración</h3><button class="btn" id="bExpCfg">Descargar copia</button></div>
    <div class="card" id="dbxCard"><h3>Nube de la empresa</h3><p class="mini" id="dbxInfo"></p>
     <div id="dbxSetup"><label>Clave de la app de Dropbox (App key)<input id="dbxKey" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>
     <div class="row" style="margin-top:8px"><button class="btn pri" id="bDbx">Conectar Dropbox</button><button class="btn" id="bSync">Sincronizar ahora</button><button class="btn hide" id="bDbxOff">Desconectar</button></div></div>
@@ -235,7 +235,7 @@
  <form class="lcard" id="loginForm" autocomplete="on">
   <div class="logo"><img src="icon.svg" alt=""><span><b>Viesfrut</b><small>Evaluación de labores</small></span></div>
   <h1 id="lTitle">Iniciar sesión</h1>
-  <p class="sub" id="lSub">Funciona sin internet una vez instalada.</p>
+  <p class="sub" id="lSub"></p>
   <label id="lNameW" class="hide">Nombre completo<input id="lName" autocomplete="name"></label>
   <label>Usuario<input id="lUser" autocomplete="username" autocapitalize="none" required></label>
   <label>Contraseña<input id="lPass" type="password" autocomplete="current-password" required></label>
@@ -244,10 +244,10 @@
   <button class="btn pri big" id="lBtn">Entrar</button>
   <label class="btn file" id="lImp">Importar configuración<input type="file" id="lImpFile" accept=".json"></label>
   <button class="btn bInstall hide" type="button">Instalar en el teléfono (Android / iPhone)</button>
-  <div class="trust"><span>Funciona sin internet</span><span>Fotos y GPS</span><span>Respaldo en la nube</span></div>
+  
  </form>
 </div>
-<dialog id="accdlg"><form id="accForm" method="dialog"><h3>Activar su usuario en el celular</h3><p class="mini">Confirme su contraseña una sola vez. Así, en cualquier celular o computador, solo tendrá que escribir su usuario y contraseña: todo lo demás se carga solo.</p><label>Contraseña<input type="password" id="accPw" autocomplete="current-password"></label><p class="lerr" id="accErr"></p><div class="row end"><button class="btn" value="cancel" formnovalidate>Ahora no</button><button class="btn pri" value="ok">Activar</button></div></form></dialog>
+<dialog id="accdlg"><form id="accForm" method="dialog"><h3>Activar su usuario en el celular</h3><p class="mini">Confirme su contraseña una sola vez para entrar desde el celular.</p><label>Contraseña<input type="password" id="accPw" autocomplete="current-password"></label><p class="lerr" id="accErr"></p><div class="row end"><button class="btn" value="cancel" formnovalidate>Ahora no</button><button class="btn pri" value="ok">Activar</button></div></form></dialog>
 <dialog id="udlg"><form id="uForm" method="dialog"></form></dialog>
 <dialog id="odlg"><form id="oForm" method="dialog"></form></dialog>
 <dialog id="dlg"><div id="dlgBody"></div><div class="row end"><button class="btn danger hide" id="dlgDel">Borrar evaluación</button><button class="btn" id="dlgPrint">Imprimir</button><button class="btn" id="dlgClose">Cerrar</button></div></dialog>
