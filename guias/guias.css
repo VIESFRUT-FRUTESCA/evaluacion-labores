@@ -100,3 +100,11 @@ input,select,textarea{background:light-dark(#f7fbff,#0b1826)}
 /* saldo real y transferencias */
 .tneg{color:var(--b4);font-weight:800}.tpos{color:var(--b2);font-weight:800}
 #cnItems input.q,#tItems input.q{max-width:120px;text-align:right}
+/* hoja impresa del saldo real */
+.tsob{color:#b45309;font-weight:800}
+#printBox{display:none}
+@media print{body.prt>*:not(#printBox){display:none!important}body.prt #printBox{display:block}
+ #printBox .ph{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:15px}#printBox .ph img{width:40px;height:40px}
+ #printBox table{width:100%;border-collapse:collapse;font-size:11px}#printBox th,#printBox td{border:1px solid #bbb;padding:4px 6px}
+ #printBox .firmas{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:30px}}
+table.mat.cuadre td.neg{color:#dc2626;font-weight:600}table.mat.cuadre td{white-space:nowrap}table.mat.cuadre td:nth-child(3){white-space:normal;min-width:220px}

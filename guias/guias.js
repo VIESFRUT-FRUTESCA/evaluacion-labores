@@ -62,7 +62,10 @@ const finN=f=>ALIAS_FINCA[f]||f;
 const fincasAll=()=>[...new Set(FINCAS_BASE.concat(Object.keys(cfg.fincas||{})).map(finN))].sort(nat);
 const myFincas=()=>{const a=fincasAll();const mf=(me&&me.fincas||[]).map(finN);return me&&!me.super&&mf.length?a.filter(f=>mf.includes(f)):a};
 /* Registros guardados antes con «Frutesca» pasan a Hda San Juan 2 (una sola vez, y se suben corregidos). */
+/* Cartón por separado, como viene en la guía y en la alícuota del corte: Tapas, Fondos y Pads/cartulinas. */
+const tipoCarton=t=>{t=norm(t);return /\btapas?\b/.test(t)?'TAP':/\bfondos?\b/.test(t)?'FON':/\b(pads?|cartulinas?)\b/.test(t)?'PAD':null};
 async function unirFrutesca(){for(const c of ['guias','palmar','cortes','conteos','transf'])for(const d of D[c]){let ch=false;
+ for(const i of (c==='guias'?[]:d.items||[]))if(i.k==='TFP'){i.k=tipoCarton(i.d||'')||'TAP';i.f=1;ch=true}
  for(const k of ['finca','origen','destino'])if(ALIAS_FINCA[d[k]]){d[k]=finN(d[k]);ch=true}
  for(const i of d.items||[])if(ALIAS_FINCA[i.finca]){i.finca=finN(i.finca);ch=true}
  if(ch){d.u=Date.now();d.sync=0;await DB.put(COLS[c].store,d)}}
@@ -333,11 +336,17 @@ const neto=m=>{const o={};addTo(o,m.rec);addTo(o,m.tin);addTo(o,m.tout,-1);addTo
 /* Saldo al cierre de una fecha. Si hay saldo real contado (conteo de bodega) para un material, ese conteo manda:
    saldo = lo contado + lo que pasó después de ese día. Sin conteo, saldo teórico = guías + transferencias − alícuota.
    skip: un conteo que no se toma en cuenta (para saber qué decía el sistema antes de contarlo). */
-function saldoAl(L,fecha,skip){const cs=D.conteos.filter(c=>vivo(c)&&c.finca===L&&c.fecha<=fecha&&c.id!==skip).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.t0||0)-(b.t0||0));
+/* Detalle por material desde el último saldo real contado (o desde el inicio si nunca se contó) hasta el cierre de «fecha»:
+   ini = saldo real contado · desde = fecha de ese conteo · rec = recibido en guías · tn = transferencias (recibidas − enviadas)
+   ali = alícuota de los cortes · teo = lo que debió quedar = ini + rec + tn − ali. */
+function detSaldo(L,fecha,skip){const cs=D.conteos.filter(c=>vivo(c)&&c.finca===L&&c.fecha<=fecha&&c.id!==skip).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.t0||0)-(b.t0||0));
  const base={},desde={};for(const c of cs)for(const i of c.items||[])if(i.k&&i.q!==''&&i.q!=null){base[i.k]=+i.q;desde[i.k]=c.fecha}
- const out=neto(movs(L,null,fecha)),cache={};
- for(const k of Object.keys(base)){const f=desde[k];if(!cache[f])cache[f]=neto(movs(L,addDays(f,1),fecha));out[k]=base[k]+(cache[f][k]||0)}
+ const cache={},mv=f=>cache[f||'']||(cache[f||'']=movs(L,f?addDays(f,1):null,fecha));
+ const keys=new Set(Object.keys(base));const m0=mv(null);['rec','ali','tin','tout'].forEach(t=>Object.keys(m0[t]).forEach(k=>keys.add(k)));
+ const out={};for(const k of keys){const m=mv(desde[k]);const ini=base[k]||0,rec=m.rec[k]||0,tn=(m.tin[k]||0)-(m.tout[k]||0),ali=m.ali[k]||0;out[k]={ini,desde:desde[k]||null,rec,tn,ali,teo:ini+rec+tn-ali}}
  return out}
+/* Saldo al cierre de una fecha: el último saldo real contado manda; sin conteo, el teórico (guías + transferencias − alícuota). */
+function saldoAl(L,fecha,skip){const det=detSaldo(L,fecha,skip),o={};for(const [k,v] of Object.entries(det))if(Math.abs(v.teo)>1e-9||v.desde)o[k]=v.teo;return o}
 const tieneMov=(L,hasta)=>D.palmar.concat(D.cortes,D.conteos).some(d=>vivo(d)&&d.finca===L&&d.fecha<=hasta)||D.transf.some(t=>vivo(t)&&t.fecha<=hasta&&(t.origen===L||t.destino===L));
 const soloSuper=()=>{toast('Solo el superusuario puede modificar o eliminar un registro guardado');return false};
 const lineasCon=(...objs)=>ALI.lineas.filter(l=>objs.some(o=>Math.abs(o[l.k]||0)>1e-9));
@@ -384,13 +393,29 @@ async function textoPdf(blob){await loadJs('https://cdn.jsdelivr.net/npm/pdfjs-d
  for(let p=1;p<=pdf.numPages;p++){const tc=await (await pdf.getPage(p)).getTextContent();const rows={};tc.items.forEach(i=>{const y=Math.round(i.transform[5]/3);(rows[y]=rows[y]||[]).push(i)});
   out+=Object.keys(rows).sort((a,b)=>b-a).map(y=>rows[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(i=>i.str).join(' ')).join('\n')+'\n'}return out}
 /* Antes de leer: la imagen se agranda (letra pequeña) y pasa a grises con más contraste. */
-async function paraLeer(blob){const img=await loadImg(blob);const s=Math.max(1,Math.min(3,2400/img.naturalWidth));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);
- const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);return new Promise(r=>c.toBlob(r,'image/png'))}
+/* Preparación de la foto antes de leer:
+   1) se agranda (letra pequeña) · 2) se endereza si la hoja salió inclinada (ang, en radianes) ·
+   3) se empareja la luz: cada punto se divide por el brillo del papel alrededor, así las sombras y el reflejo del flash no tapan la letra ·
+   4) gris con más contraste. */
+async function paraLeer(blob,ang,plano){const img=await loadImg(blob);const s=Math.max(1,Math.min(3,2400/img.naturalWidth));const W=Math.round(img.naturalWidth*s),H=Math.round(img.naturalHeight*s);
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,W,H);x.imageSmoothingQuality='high';
+ if(plano)x.filter='grayscale(1) contrast(1.4)';if(ang){x.translate(W/2,H/2);x.rotate(-ang);x.translate(-W/2,-H/2)}x.drawImage(img,0,0,W,H);x.setTransform(1,0,0,1,0,0);URL.revokeObjectURL(img.src);
+ if(plano)return new Promise(r=>c.toBlob(r,'image/png'));
+ const sw=Math.max(8,W>>5),sh=Math.max(8,H>>5),b=document.createElement('canvas');b.width=sw;b.height=sh;const bx=b.getContext('2d');bx.filter='blur(2px)';bx.drawImage(c,0,0,sw,sh);
+ const B=document.createElement('canvas');B.width=W;B.height=H;const Bx=B.getContext('2d',{willReadFrequently:true});Bx.imageSmoothingQuality='high';Bx.drawImage(b,0,0,W,H);
+ const d=x.getImageData(0,0,W,H),g=Bx.getImageData(0,0,W,H).data,p=d.data;
+ for(let i=0;i<p.length;i+=4){const v=.299*p[i]+.587*p[i+1]+.114*p[i+2],bg=Math.max(40,.299*g[i]+.587*g[i+1]+.114*g[i+2]);let o=v/bg*235;o=(o-128)*1.4+128;o=o<0?0:o>255?255:o;p[i]=p[i+1]=p[i+2]=o}
+ x.putImageData(d,0,0);return new Promise(r=>c.toBlob(r,'image/png'))}
+/* Inclinación de la hoja según los renglones que leyó la primera pasada (mediana del ángulo de las líneas largas). */
+function inclinacion(lines,W){const a=(lines||[]).map(l=>l.baseline).filter(b=>b&&b.x1-b.x0>W*.25).map(b=>Math.atan2(b.y1-b.y0,b.x1-b.x0)).sort((p,q)=>p-q);return a.length>=3?a[Math.floor(a.length/2)]:0}
 /* Dos pasadas: la normal (renglones de materiales) y una de texto suelto (recuadros de la cabecera: clave de acceso, N°, fecha). */
 async function textoFoto(blob){await loadJs('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
- const img=await paraLeer(blob);const w=await Tesseract.createWorker('spa',1,{logger:m=>{$('#pOcrMsg').textContent=m.status==='recognizing text'?`Leyendo… ${Math.round(m.progress*100)}%`:'Preparando lector…'}});
- try{const r=(await w.recognize(img)).data;const a=r.text;const col=await columnaCant(w,img,r.lines||[]);
-  await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'11'});const b=(await w.recognize(img)).data.text;return{items:a,cab:a+'\n'+b,col}}finally{await w.terminate()}}
+ let img=await paraLeer(blob);const w=await Tesseract.createWorker('spa',1,{logger:m=>{$('#pOcrMsg').textContent=m.status==='recognizing text'?`Leyendo… ${Math.round(m.progress*100)}%`:'Preparando lector…'}});
+ try{let r=(await w.recognize(img)).data;const W=(r.lines||[]).reduce((m,l)=>Math.max(m,l.bbox.x1),0);const ang=inclinacion(r.lines,W);
+  if(Math.abs(ang)>.006&&Math.abs(ang)<.35){img=await paraLeer(blob,ang);r=(await w.recognize(img)).data}
+  const a=r.text;const col=await columnaCant(w,img,r.lines||[]);
+  /* cabecera (N°, clave de acceso, fecha): texto suelto sobre la foto sin emparejar la luz, que conserva mejor los dígitos finos */
+  await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'11'});const b=(await w.recognize(await paraLeer(blob,Math.abs(ang)>.006&&Math.abs(ang)<.35?ang:0,true))).data.text;return{items:a,cab:a+'\n'+b,col}}finally{await w.terminate()}}
 /* Segunda lectura solo de la columna de cantidades (números, sin letras): la impresión suele ser tenue y desfasada del renglón.
    Se ubica la columna con los números de dos decimales de los renglones de ítems (a la derecha o a la izquierda) y cada número leído
    se asigna al renglón de ítem más cercano en altura. Devuelve {texto del renglón: cantidad}. */
@@ -415,16 +440,22 @@ const PAL_TOK=Object.fromEntries(Object.entries(ALI.palmar).map(([c,v])=>[c,norm
 const PAL_NUM=Object.fromEntries(Object.entries(ALI.palmar).map(([c,v])=>[c,new Set((v.d.match(/\d+(?:[.,]\d+)?/g)||[]).map(pnum))]));
 /* Un renglón de guía → ítem. 1) código de 14 dígitos + descripción (el lector suele equivocar 1 o 2 dígitos del código, así que se
    comparan los últimos 7 dígitos y la descripción juntos); 2) cartón sin código Palmar (IncarPalm: TAPA = 1 juego; FONDO y PAD van con la tapa). */
-const tokOk=(w,L)=>L.includes(w)||(w.length>4&&w.endsWith('s')&&L.includes(w.slice(0,-1)));
+/* Una palabra de la descripción aparece en el renglón leído: exacta, en singular, o con 1 letra equivocada (2 si es larga),
+   porque el lector a veces cambia letras (ECUALTITA por ECUALITTA). */
+const lev=(a,b)=>{if(Math.abs(a.length-b.length)>2)return 9;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[b.length]};
+const tokOk=(w,L,W)=>L.includes(w)||(w.length>4&&w.endsWith('s')&&L.includes(w.slice(0,-1)))||(w.length>=5&&!/\d/.test(w)&&(W||[]).some(x=>x.length>=4&&lev(x,w)<=(w.length>=8?2:1)));
+/* Para el cartón también cuentan las medidas (480, 980, 275c, 501bc). */
+const PAL_TOKN=Object.fromEntries(Object.entries(ALI.palmar).map(([c,v])=>[c,norm(v.d).split(/[^a-z0-9]+/).filter(w=>w.length>=3)]));
 const ham=(a,b)=>{let d=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])d++;return d};
-function itemDe(line){const L=norm(line);const digs=(line.match(/\d[\d?]{6,}/g)||[]).map(x=>x.replace(/\D/g,'?'));let best=null,bs=0;
- for(const [c,t] of Object.entries(PAL_TOK)){if(t.length<2)continue;let sc=t.filter(w=>tokOk(w,L)).length/t.length;
+function itemDe(line){const L=norm(line),W=L.split(/[^a-z0-9]+/).filter(Boolean);const digs=(line.match(/\d[\d?]{6,}/g)||[]).map(x=>x.replace(/\D/g,'?'));let best=null,bs=0;
+ const ct0=tipoCarton(L);
+ for(const [c,t0] of Object.entries(PAL_TOK)){const carton=ct0&&ALI.palmar[c].k===ct0;if(ct0&&['TAP','FON','PAD'].includes(ALI.palmar[c].k)&&!carton)continue;
+  const t=carton?PAL_TOKN[c]:t0;if(t.length<2)continue;const hit=t.filter(w=>tokOk(w,L,W)).length;let sc=hit/t.length+.02*hit+(carton?.15:0);
   for(const d of digs){if(d.length>=14&&d.slice(-14)===c){sc+=1;break}const h=ham(d.slice(-7),c.slice(-7));if(d.length>=7&&h===0){sc+=.5;break}if(d.length>=7&&h===1){sc+=.25;break}}
   if(sc>bs){bs=sc;best=c}}
  if(best&&bs>=.75)return{k:ALI.palmar[best].k,code:best,d:ALI.palmar[best].d,f:ALI.palmar[best].f,nums:PAL_NUM[best]};
  const cc=(line.match(/\bC\d{6}\b/)||[''])[0],d=line.replace(/^[\s\d.,]+/,'').replace(/[:]{2,}.*$/,'').trim().slice(0,70);
- if(/\btapas?\b/.test(L))return{k:'TFP',code:cc,d,f:1,nums:new Set()};
- if(/\b(fondos?|pad|cartulinas?)\b/.test(L))return{k:'TFP',code:cc,d,f:0,nums:new Set()};
+ const ct=tipoCarton(L);if(ct)return{k:ct,code:cc,d,f:1,nums:new Set()};
  return null}
 /* Cantidad del renglón: primero los números con dos decimales (816.00, 1,200.00); si no hay, el último número suelto.
    No cuentan los números de la descripción (38 X 50, 100 ML, 62.5 GRS) ni los que van pegados a letras (22XU, C120693). */
@@ -438,9 +469,11 @@ function parseGuia(text,col){const found={};col=col||{};
   if(q!=='')row.q=(+row.q||0)+q}
  return Object.values(found)}
 /* Datos de cabecera de una guía de remisión (formato SRI): N° 001302-000003129, fecha dd/mm/aaaa, finca y exportadora si aparecen. */
+/* La clave de acceso SRI (49 dígitos) trae al final un dígito verificador (módulo 11): si el lector equivocó un número, no cuadra y no se usa. */
+function claveOk(dg){for(let i=0;i+49<=dg.length;i++){const k=dg.slice(i,i+49);let s=0,w=2;for(let j=47;j>=0;j--){s+=(+k[j])*w;w=w===7?2:w+1}let v=11-s%11;if(v===11)v=0;if(v===10)v=1;if(v===+k[48])return true}return false}
 function cabecera(txt){const c={},T=norm(txt);
  /* Clave de acceso SRI (49 dígitos): ddmmaaaa + tipo (06 = guía de remisión) + RUC + ambiente + serie (6) + secuencial (9)… */
- for(const l of txt.split('\n')){const m=l.replace(/\D/g,'').match(/(\d{2})(\d{2})(20\d{2})(0[1-7])\d{13}[12](\d{6})(\d{9})/);if(m){c.num=`${m[5]}-${m[6]}`;c.fclave=`${m[3]}-${m[2]}-${m[1]}`;break}}
+ for(const l of txt.split('\n')){const dg=l.replace(/\D/g,'');const m=claveOk(dg)&&dg.match(/(\d{2})(\d{2})(20\d{2})(0[1-7])\d{13}[12](\d{6})(\d{9})/);if(m){c.num=`${m[5]}-${m[6]}`;c.fclave=`${m[3]}-${m[2]}-${m[1]}`;c.seguro=1;break}}
  if(!c.num){const n=txt.match(/\b(\d{3})\s*[-–]?\s*(\d{3})\s*[-–]\s*(\d{9})\b/);if(n)c.num=`${n[1]}${n[2]}-${n[3]}`}
  if(!c.fecha){const f=txt.match(/\b(\d{2})\/(\d{2})\/(20\d{2})\b/);if(f)c.fecha=`${f[3]}-${f[2]}-${f[1]}`;else if(c.fclave)c.fecha=c.fclave}
  const STOP=new Set(['hacienda','finca','hda','hcda','de','la','el','los','las']);
@@ -448,7 +481,7 @@ function cabecera(txt){const c={},T=norm(txt);
  if(!c.finca)for(const [a,f] of Object.entries(ALIAS_FINCA))if(T.includes(norm(a))&&myFincas().includes(f)){c.finca=f;break}
  for(const e of (gcfg.exportadores||[]))if(T.includes(norm(e))){c.exp=e;break}
  if(!pDraft.num&&c.num)pDraft.num=c.num;if(c.fecha&&(!pDraft.num||pDraft.num===c.num))pDraft.fecha=c.fecha;if(c.finca)pDraft.finca=c.finca;if(c.exp)pDraft.exp=c.exp;return c}
-const cabTxt=c=>[c.num&&'N° '+c.num,c.fecha&&fdl(c.fecha),c.finca,c.exp].filter(Boolean).join(' · ');
+const cabTxt=c=>[c.num&&'N° '+c.num+(c.seguro?' ✓':' (revise el N°)'),c.fecha&&fdl(c.fecha),c.finca,c.exp].filter(Boolean).join(' · ');
 async function leerGuia(){if(!pFotos.length){toast('Primero tome la foto de la guía');return}if(!navigator.onLine){toast('La lectura necesita internet la primera vez');}
  $('#pLeer').disabled=true;let txt='';
  let cabT='';const col={};
@@ -487,12 +520,19 @@ $('#kList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)re
 let cnDraft=null;
 const newConteo=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca')||misUbic()[0]||'',items:[],obs:'',auto:true});
 const saveCn=()=>DB.put('kv',cnDraft,'cndraft');
-function cnPrefill(){if(cnDraft.editing||!cnDraft.auto||cnDraft.items.some(i=>i.q!==''&&i.q!=null))return;const teo=saldoAl(cnDraft.finca,cnDraft.fecha,cnDraft.id);cnDraft.items=lineasCon(teo).map(l=>({k:l.k,q:'',fix:true}))}
+function cnPrefill(){if(cnDraft.editing||!cnDraft.auto||cnDraft.items.some(i=>i.q!==''&&i.q!=null))return;const det=detSaldo(cnDraft.finca,cnDraft.fecha,cnDraft.id);cnDraft.items=ALI.lineas.filter(l=>{const v=det[l.k];return v&&(v.desde||[v.ini,v.rec,v.tn,v.ali].some(x=>Math.abs(x)>1e-9))}).map(l=>({k:l.k,q:'',fix:true}))}
 function cnForm(){fillLists();if(cnDraft.finca&&!misUbic().includes(cnDraft.finca))cnDraft.finca=misUbic()[0]||'';$('#cnTit').textContent=cnDraft.editing?'Saldo real (editar)':'Saldo real en bodega';$('#cnFinca').value=cnDraft.finca;$('#cnFecha').value=cnDraft.fecha;$('#cnObs').value=cnDraft.obs||'';$('#cnErr').textContent='';
- $('#cnDel').classList.toggle('hide',!(cnDraft.editing&&me&&me.super));cnPrefill();renderCn()}
-function renderCn(){const teo=saldoAl(cnDraft.finca,cnDraft.fecha,cnDraft.id);const it=cnDraft.items;
- $('#cnItems').innerHTML='<thead><tr><th>Material</th><th class="n">Según sistema</th><th class="n">Real en bodega</th><th class="n">Diferencia</th><th></th></tr></thead><tbody>'+(it.length?it.map((i,n)=>{const l=LIN[i.k]||{};const t=teo[i.k]||0;const has=i.q!==''&&i.q!=null;const df=has?(+i.q)-t:0;
-  return `<tr data-i="${n}"><td>${i.fix&&i.k?`<b>${esc(l.d||i.k)}</b>`:`<select class="ck"><option value="">—</option>${linOpts(i.k)}</select>`}<br><span class="mini">${esc(l.u||'')}</span></td><td class="n">${nq(t)}</td><td class="n"><input class="q cq" type="number" inputmode="decimal" step="any" min="0" value="${esc(i.q)}" placeholder="contar"></td><td class="n ${has?cls(df):''}">${has?(Math.abs(df)<1e-9?'✓':nq(df)):''}</td><td><button type="button" class="btn sm cx">×</button></td></tr>`}).join(''):'<tr><td colspan="5" class="mini">Sin materiales en el sistema para este lugar. Agréguelos con «+ Material».</td></tr>')+'</tbody>'}
+ $('#cnDel').classList.toggle('hide',!(cnDraft.editing&&me&&me.super));$('#cnPrint').classList.toggle('hide',!(cnLast&&D.conteos.some(x=>x.id===cnLast&&vivo(x))));cnPrefill();renderCn()}
+const Z={ini:0,rec:0,tn:0,ali:0,teo:0,desde:null};
+/* Diferencia = lo que según alícuota debió quedar − lo que hay de verdad en bodega. Positiva = falta material; negativa = sobra. */
+const difTxt=v=>Math.abs(v)<1e-6?'<span class="tpos">✓ cuadra</span>':v>0?`<b class="tneg">${nq(v)}</b><br><span class="mini">falta</span>`:`<b class="tsob">${nq(-v)}</b><br><span class="mini">sobra</span>`;
+function cnFilas(c,det,input){const it=c.items||[];return it.map((i,n)=>{const l=LIN[i.k]||{};const v=det[i.k]||Z;const has=i.q!==''&&i.q!=null;
+  return `<tr data-i="${n}"><td>${!input||(i.fix&&i.k)?`<b>${esc(l.d||i.k)}</b>`:`<select class="ck"><option value="">—</option>${linOpts(i.k)}</select>`}<br><span class="mini">${esc(l.u||'')}</span></td><td class="n">${nq(v.ini)}${v.desde?`<br><span class="mini">${fdl(v.desde).replace(/ \d{4}$/,'')}</span>`:''}</td><td class="n">${nq(v.rec)}</td><td class="n">${v.tn?nq(v.tn):''}</td><td class="n">${nq(v.ali)}</td><td class="n"><b>${nq(v.teo)}</b></td>`+
+   (input?`<td class="n"><input class="q cq" type="number" inputmode="decimal" step="any" min="0" value="${esc(i.q)}" placeholder="contar"></td>`:`<td class="n"><b>${has?nq(i.q):''}</b></td>`)+
+   `<td class="n">${has?difTxt(v.teo-(+i.q)):''}</td>${input?'<td><button type="button" class="btn sm cx">×</button></td>':''}</tr>`}).join('')}
+const cnHead=input=>`<thead><tr><th>Material</th><th class="n">Saldo inicial</th><th class="n">Recibido en guías</th><th class="n">Transf.</th><th class="n">Alícuota del corte</th><th class="n">Debió quedar</th><th class="n">Real en bodega</th><th class="n">Diferencia</th>${input?'<th></th>':''}</tr></thead>`;
+function renderCn(){const det=detSaldo(cnDraft.finca,cnDraft.fecha,cnDraft.id);
+ $('#cnItems').innerHTML=cnHead(true)+'<tbody>'+(cnDraft.items.length?cnFilas(cnDraft,det,true):'<tr><td colspan="9" class="mini">Sin materiales en el sistema para este lugar. Agréguelos con «+ Material».</td></tr>')+'</tbody>'}
 $('#cnItems').onchange=e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const i=cnDraft.items[+r.dataset.i];if(e.target.classList.contains('ck'))i.k=e.target.value;if(e.target.classList.contains('cq'))i.q=e.target.value;saveCn();renderCn()};
 $('#cnItems').onclick=e=>{const b=e.target.closest('.cx');if(!b)return;cnDraft.items.splice(+b.closest('tr').dataset.i,1);cnDraft.auto=false;saveCn();renderCn()};
 $('#cnAdd').onclick=()=>{cnDraft.items.push({k:'',q:''});cnDraft.auto=false;saveCn();renderCn();setTimeout(()=>$('#cnItems tbody tr:last-child select').focus(),30)};
@@ -501,14 +541,24 @@ $('#cnNew').onclick=async()=>{cnDraft=newConteo();await saveCn();cnForm()};
 $('#cnForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#cnErr').textContent=m};const items=cnDraft.items.filter(i=>i.k&&i.q!==''&&i.q!=null).map(i=>({k:i.k,q:+i.q}));
  if(!cnDraft.finca)return err('Elija la finca');if(!items.length)return err('Escriba el saldo real de al menos un material');if(items.some(i=>i.q<0))return err('Las cantidades no pueden ser negativas');
  const old=D.conteos.find(x=>x.id===cnDraft.id);if(old&&!me.super)return err('Solo el superusuario puede modificar un conteo guardado');
- const teo=saldoAl(cnDraft.finca,cnDraft.fecha,cnDraft.id);items.forEach(i=>i.teo=Math.round((teo[i.k]||0)*1000)/1000);
+ const det=detSaldo(cnDraft.finca,cnDraft.fecha,cnDraft.id);items.forEach(i=>{const v=det[i.k]||Z;i.teo=Math.round(v.teo*1000)/1000});
  const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{id:cnDraft.id,fecha:cnDraft.fecha,finca:cnDraft.finca,items,obs:String(cnDraft.obs||'').trim()});if(old)d.edit={usr:me.nombre,t:Date.now()};
- localStorage.setItem('ali_finca',d.finca);await saveDoc('conteos',d);cnDraft=newConteo();await saveCn();cnForm();cnList();toast('Saldo real guardado')};
-$('#cnDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.conteos.find(x=>x.id===cnDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('conteos',d)}cnDraft=newConteo();await saveCn();cnForm();cnList();toast('Conteo eliminado')});
+ localStorage.setItem('ali_finca',d.finca);await saveDoc('conteos',d);cnLast=d.id;cnDraft=newConteo();await saveCn();cnForm();cnList();toast('Saldo real guardado · puede imprimirlo')};
+let cnLast=null;
+$('#cnPrint').onclick=()=>{const c=D.conteos.find(x=>x.id===cnLast);if(c)imprimirConteo(c)};
+/* Hoja para imprimir del saldo real guardado: lo recibido, la alícuota, lo que debió quedar, lo real y la diferencia. */
+function imprimirConteo(c){const det=detSaldo(c.finca,c.fecha,c.id);const rows=(c.items||[]).map(i=>({...i,fix:true}));const dif=rows.filter(i=>Math.abs((det[i.k]||Z).teo-(+i.q))>1e-6).length;
+ $('#printBox').innerHTML=`<div class="ph"><img src="icon.svg" alt=""><div><b>Viesfrut · Saldo real en bodega</b><br><span>${esc(c.finca)} · ${fdl(c.fecha)} · Semana ${isoWeek(c.fecha)}</span></div></div>`+
+  `<table class="mat">${cnHead(false)}<tbody>${cnFilas({items:rows},det,false)}</tbody></table>`+
+  `<p><b>${dif?dif+' material(es) con diferencia':'Todo cuadra con la alícuota'}</b>. Diferencia = debió quedar según alícuota − real en bodega (falta / sobra).</p>`+
+  `<p>El saldo real en bodega es el saldo con que la finca inicia la próxima semana.</p>`+(c.obs?`<p>Observaciones: ${esc(c.obs)}</p>`:'')+
+  `<div class="firmas"><div>Contó: <b>${esc(c.usr||'')}</b><br><br>Firma: ________________________</div><div>Revisó:<br><br>Firma: ________________________</div></div><p class="mini">Impreso ${fdl(today())} ${hhmm(Date.now())}${c.edit?` · modificado por ${esc(c.edit.usr)}`:''}</p>`;
+ document.body.classList.add('prt');const fin=()=>{document.body.classList.remove('prt');removeEventListener('afterprint',fin)};addEventListener('afterprint',fin);setTimeout(()=>{print();setTimeout(fin,1500)},100)}
+$('#cnDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.conteos.find(x=>x.id===cnDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('conteos',d)}cnDraft=newConteo();await saveCn();cnLast=null;cnForm();cnList();toast('Conteo eliminado')});
 function cnList(){const L=D.conteos.filter(c=>vivo(c)&&misUbic().includes(c.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
- $('#cnList').innerHTML='<thead><tr><th>Fecha</th><th>Lugar</th><th>Diferencias contra el sistema</th><th>Contó</th></tr></thead><tbody>'+(L.map(c=>{const teo=saldoAl(c.finca,c.fecha,c.id);const df=(c.items||[]).map(i=>({l:LIN[i.k]||{d:i.k,u:''},d:(+i.q)-(teo[i.k]||0)})).filter(x=>Math.abs(x.d)>1e-6);
-  return `<tr data-id="${esc(c.id)}"><td data-l="Fecha">${fdl(c.fecha)} · S${isoWeek(c.fecha)}</td><td data-l="Lugar"><b>${esc(c.finca)}</b><br><span class="mini">${(c.items||[]).length} materiales contados</span></td><td data-l="Diferencias">${df.length?df.slice(0,4).map(x=>`${esc(x.l.d)} <b class="${x.d<0?'tneg':'tpos'}">${x.d>0?'+':''}${nq(x.d)}</b> ${esc(x.l.u)}`).join('<br>')+(df.length>4?`<br><span class="mini">+${df.length-4} más</span>`:''):'<span class="tpos">Todo cuadra ✓</span>'}</td><td data-l="Contó">${esc(c.usr||'')}${c.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`}).join('')||'<tr><td colspan="4" class="mini">Sin conteos todavía</td></tr>')+'</tbody>'}
-$('#cnList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.conteos.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(!me.super)return soloSuper();
+ $('#cnList').innerHTML='<thead><tr><th>Fecha</th><th>Lugar</th><th>Diferencias (debió quedar − real)</th><th>Contó</th><th></th></tr></thead><tbody>'+(L.map(c=>{const det=detSaldo(c.finca,c.fecha,c.id);const df=(c.items||[]).map(i=>({l:LIN[i.k]||{d:i.k,u:''},d:(det[i.k]||Z).teo-(+i.q)})).filter(x=>Math.abs(x.d)>1e-6);
+  return `<tr data-id="${esc(c.id)}"><td data-l="Fecha">${fdl(c.fecha)} · S${isoWeek(c.fecha)}</td><td data-l="Lugar"><b>${esc(c.finca)}</b><br><span class="mini">${(c.items||[]).length} materiales contados</span></td><td data-l="Diferencias">${df.length?df.slice(0,4).map(x=>`${esc(x.l.d)} <b class="${x.d>0?'tneg':'tsob'}">${x.d>0?'falta':'sobra'} ${nq(Math.abs(x.d))}</b> ${esc(x.l.u)}`).join('<br>')+(df.length>4?`<br><span class="mini">+${df.length-4} más</span>`:''):'<span class="tpos">Todo cuadra ✓</span>'}</td><td data-l="Contó">${esc(c.usr||'')}${c.sync?'':' <span class="pill off">por subir</span>'}</td><td><button type="button" class="btn sm cprint" title="Imprimir">🖨 Imprimir</button></td></tr>`}).join('')||'<tr><td colspan="5" class="mini">Sin conteos todavía</td></tr>')+'</tbody>'}
+$('#cnList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.conteos.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(e.target.closest('.cprint'))return imprimirConteo(d);if(!me.super)return soloSuper();
  cnDraft={id:d.id,fecha:d.fecha,finca:d.finca,items:JSON.parse(JSON.stringify(d.items||[])).map(i=>({k:i.k,q:i.q,fix:true})),obs:d.obs||'',editing:true};await saveCn();cnForm();scrollTo({top:0,behavior:'smooth'})};
 
 /* ================= ALÍCUOTAS: transferencias ================= */
@@ -554,6 +604,8 @@ const semLbl=m=>{const e=addDays(m,6);return `Semana ${isoWeek(m)} · ${fdl(m).r
 let xData=null;
 function consolidado(){const v=$('#xSem').value;$('#xSem').innerHTML=semanas().map(m=>`<option value="${m}">${esc(semLbl(m))}</option>`).join('');if(v)$('#xSem').value=v;
  const m0=$('#xSem').value,dias=[0,1,2,3,4,5,6].map(i=>addDays(m0,i)),fin=dias[6],ver=$('#xVer').value;
+ const xf=$('#xFin').value;$('#xFin').innerHTML=opts(fincasAll(),xf,'Todas las fincas');$('#xFinL').classList.toggle('hide',ver!=='cuadre');
+ if(ver==='cuadre')return cuadre(m0,fin,$('#xFin').value);
  const fincas=ubicaciones().filter(f=>tieneMov(f,fin));
  const per={};let html='';const csv=[[semLbl(m0)]];
  for(const f of fincas){const ini=saldoAl(f,addDays(m0,-1)),dia=dias.map(d=>saldoAl(f,d)),mv=movs(f,m0,fin);per[f]=dia[6];
@@ -566,14 +618,32 @@ function consolidado(){const v=$('#xSem').value;$('#xSem').innerHTML=semanas().m
  const tot=k=>FF.reduce((s,f)=>s+(per[f][k]||0),0);
  html=`<div class="card tw xfin"><h3>Consolidado de la semana · saldo al ${fdl(fin)}</h3>`+(L.length?`<table class="mat"><thead><tr><th>Material</th><th>Unidad</th>${FF.map(f=>`<th class="n">${esc(f)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+L.map(l=>`<tr><td>${esc(l.d)}</td><td>${esc(l.u)}</td>${FF.map(f=>`<td class="n ${cls(per[f][l.k]||0)}">${nq(per[f][l.k])}</td>`).join('')}<td class="n ${cls(tot(l.k))}"><b>${nq(tot(l.k))}</b></td></tr>`).join('')+'</tbody></table>':'<p class="mini">Sin movimientos.</p>')+'</div>'+html;
  csv.splice(1,0,[],['CONSOLIDADO SEMANAL (saldo al '+fin+')'],['Material','Unidad',...FF,'Total'],...L.map(l=>[l.d,l.u,...FF.map(f=>per[f][l.k]||0),tot(l.k)]));
- const dif=difConteos(m0,fin);if(dif.length){html+=`<div class="card tw xfin"><h3>Diferencias del saldo real contra el sistema</h3><table class="mat"><thead><tr><th>Fecha</th><th>Lugar</th><th>Material</th><th class="n">Según sistema</th><th class="n">Real en bodega</th><th class="n">Diferencia</th><th>Contó</th></tr></thead><tbody>`+dif.map(r=>`<tr><td>${fdl(r.fecha)}</td><td>${esc(r.finca)}</td><td>${esc(r.l.d)} <span class="mini">${esc(r.l.u)}</span></td><td class="n">${nq(r.teo)}</td><td class="n">${nq(r.real)}</td><td class="n ${cls(r.dif)}"><b>${nq(r.dif)}</b></td><td>${esc(r.usr)}</td></tr>`).join('')+'</tbody></table></div>';
-  csv.push([],['DIFERENCIAS SALDO REAL VS SISTEMA'],['Fecha','Lugar','Material','Unidad','Segun sistema','Real','Diferencia','Conto']);dif.forEach(r=>csv.push([r.fecha,r.finca,r.l.d,r.l.u,r.teo,r.real,r.dif,r.usr]))}
+ const dif=difConteos(m0,fin);if(dif.length){html+=`<div class="card tw xfin"><h3>Diferencias del saldo real contra el sistema</h3><table class="mat"><thead><tr><th>Fecha</th><th>Lugar</th><th>Material</th><th class="n">Debió quedar</th><th class="n">Real en bodega</th><th class="n">Diferencia (falta + / sobra −)</th><th>Contó</th></tr></thead><tbody>`+dif.map(r=>`<tr><td>${fdl(r.fecha)}</td><td>${esc(r.finca)}</td><td>${esc(r.l.d)} <span class="mini">${esc(r.l.u)}</span></td><td class="n">${nq(r.teo)}</td><td class="n">${nq(r.real)}</td><td class="n ${cls(-r.dif)}"><b>${nq(r.dif)}</b></td><td>${esc(r.usr)}</td></tr>`).join('')+'</tbody></table></div>';
+  csv.push([],['DIFERENCIAS SALDO REAL VS SISTEMA'],['Fecha','Lugar','Material','Unidad','Debio quedar','Real','Diferencia (falta + / sobra -)','Conto']);dif.forEach(r=>csv.push([r.fecha,r.finca,r.l.d,r.l.u,r.teo,r.real,r.dif,r.usr]))}
  $('#xBody').innerHTML=html+'<p class="mini">Verde = sobra · rojo = falta. Ajuste conteo = diferencia entre el saldo real contado en bodega y lo que decía el sistema.</p>';xData={m0,csv}}
+/* ===== Saldos para cuadre con la exportadora (por ítem Palmar, como el reporte de la exportadora) =====
+   Retiro  = lo que llegó en las guías (cantidad de la guía, en la unidad de Palmar).
+   Proceso = lo que se gastó según los cortes: cajas × cantidad por caja de cada ítem en la receta Palmar de la marca.
+   Falla dev = Proceso − Retiro (negativo = se retiró más de lo que se procesó).  Precio = Falla × precio unitario de la receta. */
+function cuadre(m0,fin,finca){const ok=x=>vivo(x)&&x.fecha>=m0&&x.fecha<=fin&&(!finca||x.finca===finca);const ret={},pro={},sin={};
+ D.palmar.filter(ok).forEach(p=>(p.items||[]).forEach(i=>{const c=String(i.code||'').trim();if(/^\d{14}$/.test(c))ret[c]=(ret[c]||0)+(+i.q||0);else if(i.k){const key=i.k+'|'+(i.d||'');sin[key]=(sin[key]||0)+(+i.q||0)}}));
+ let cajas=0;D.cortes.filter(ok).forEach(k=>(k.marcas||[]).forEach(m=>{cajas+=+m.c||0;(ALI.receta[m.m]||[]).forEach(([it,q])=>pro[it]=(pro[it]||0)+q*(+m.c||0))}));
+ const codes=[...new Set(Object.keys(ret).concat(Object.keys(pro)))].sort();const nom='VIESFRUT S.A.';let tp=0;
+ const rows=codes.map(c=>{const r=ret[c]||0,p=pro[c]||0,f=p-r,pr=f*(ALI.precio[c]||0);tp+=pr;return{c,d:ALI.items[c]||(ALI.palmar[c]||{}).d||'',r,p,f,pr}});
+ const n0=v=>Math.abs(v)<1e-9?'0':nq(v),money=v=>(Math.round(v*100)/100).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2}),rc=v=>v<-1e-9?'neg':'';
+ let html=`<div class="card tw xfin"><h3>Saldos para cuadre exportadora · ${esc(finca||'Todas las fincas')} · ${esc(semLbl(m0))}</h3><p class="mini">${nf(cajas)} cajas procesadas en la semana. Retiro = guías recibidas · Proceso = cajas × receta Palmar · Falla dev = Proceso − Retiro · Precio = Falla × precio unitario.</p>`+
+  (rows.length?`<table class="mat cuadre"><thead><tr><th>NOMBRE</th><th>Item</th><th>Ditem</th><th class="n">Suma de Retiro</th><th class="n">Suma de Proceso</th><th class="n">Suma de Falla dev</th><th class="n">Suma de Precio</th></tr></thead><tbody>`+
+  rows.map(x=>`<tr><td>${nom}</td><td>${x.c}</td><td>${esc(x.d)}</td><td class="n">${n0(x.r)}</td><td class="n">${n0(x.p)}</td><td class="n ${rc(x.f)}">${n0(x.f)}</td><td class="n ${rc(x.pr)}">${money(x.pr)}</td></tr>`).join('')+
+  `</tbody><tfoot><tr><td colspan="6"><b>Total</b></td><td class="n ${rc(tp)}"><b>${money(tp)}</b></td></tr></tfoot></table>`:'<p class="mini">Sin guías ni cortes en esta semana.</p>')+'</div>';
+ const sk=Object.keys(sin);if(sk.length)html+=`<div class="card tw xfin"><h3>Recibido sin código de ítem Palmar</h3><p class="mini">Materiales de guías ingresados a mano sin el código de 14 dígitos: no entran al cuadre por ítem. Corríjalos en la guía con el ítem para que cuadren.</p><table class="mat"><thead><tr><th>Material</th><th>Descripción en la guía</th><th class="n">Cantidad</th></tr></thead><tbody>`+sk.map(k=>{const [l,dd]=k.split('|');return `<tr><td>${esc((LIN[l]||{}).d||l)}</td><td>${esc(dd)}</td><td class="n">${nq(sin[k])}</td></tr>`}).join('')+'</tbody></table></div>';
+ $('#xBody').innerHTML=html;
+ const csv=[['SALDOS PARA CUADRE EXPORTADORA',finca||'Todas las fincas',semLbl(m0)],['NOMBRE','Item','Ditem','Suma de Retiro','Suma de Proceso','Suma de Falla dev','Suma de Precio'],...rows.map(x=>[nom,'="'+x.c+'"',x.d,x.r,x.p,x.f,Math.round(x.pr*100)/100]),['Total','','','','','',Math.round(tp*100)/100]];
+ xData={m0,csv,name:`cuadre-exportadora-semana-${isoWeek(m0)}-${m0.slice(0,4)}${finca?'-'+safeName(finca):''}.csv`}}
 /* Para cada conteo: qué decía el sistema ese día (sin ese conteo) contra lo contado. Solo materiales con diferencia. */
 function difConteos(desde,hasta){const out=[];D.conteos.filter(c=>vivo(c)&&c.fecha>=desde&&c.fecha<=hasta).sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.finca.localeCompare(b.finca)).forEach(c=>{const teo=saldoAl(c.finca,c.fecha,c.id);
- (c.items||[]).forEach(i=>{if(!i.k||i.q===''||i.q==null)return;const t=teo[i.k]||0,dd=(+i.q)-t;if(Math.abs(dd)>1e-6)out.push({fecha:c.fecha,finca:c.finca,l:LIN[i.k]||{d:i.k,u:''},teo:t,real:+i.q,dif:dd,usr:c.usr||''})})});return out}
-['#xSem','#xVer'].forEach(s=>$(s).addEventListener('input',consolidado));
-$('#xCsv').onclick=()=>{if(xData)csvDl(`saldos-semana-${isoWeek(xData.m0)}-${xData.m0.slice(0,4)}.csv`,xData.csv.map(r=>r.map(v=>typeof v==='number'?String(Math.round(v*1000)/1000).replace('.',','):v)))};
+ (c.items||[]).forEach(i=>{if(!i.k||i.q===''||i.q==null)return;const t=teo[i.k]||0,dd=t-(+i.q);if(Math.abs(dd)>1e-6)out.push({fecha:c.fecha,finca:c.finca,l:LIN[i.k]||{d:i.k,u:''},teo:t,real:+i.q,dif:dd,usr:c.usr||''})})});return out}
+['#xSem','#xVer','#xFin'].forEach(s=>$(s).addEventListener('input',consolidado));
+$('#xCsv').onclick=()=>{if(xData)csvDl(xData.name||`saldos-semana-${isoWeek(xData.m0)}-${xData.m0.slice(0,4)}.csv`,xData.csv.map(r=>r.map(v=>typeof v==='number'?String(Math.round(v*1000)/1000).replace('.',','):v)))};
 $('#xPrint').onclick=()=>print();
 
 /* ================= ajustes ================= */

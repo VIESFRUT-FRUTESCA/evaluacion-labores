@@ -158,8 +158,8 @@
 
  <!-- ALÍCUOTAS: SALDO REAL EN BODEGA -->
  <section id="v-conteo" class="hide">
-  <div class="row between"><h1 style="margin:0" id="cnTit">Saldo real en bodega</h1><button class="btn sm" id="cnNew">+ Nuevo conteo</button></div>
-  <p class="mini">Después del corte, cuente lo que queda físicamente en la bodega y escríbalo en «Real en bodega». La diferencia contra el sistema queda registrada para analizarla, y el saldo real es el que sigue para la próxima semana.</p>
+  <div class="row between"><h1 style="margin:0" id="cnTit">Saldo real en bodega</h1><span class="row"><button class="btn sm hide" id="cnPrint" type="button">🖨 Imprimir lo guardado</button><button class="btn sm" id="cnNew">+ Nuevo conteo</button></span></div>
+  <p class="mini">Terminado el corte, cuente lo que queda físicamente en la bodega y escríbalo en «Real en bodega». <b>Debió quedar</b> = saldo inicial + recibido en guías ± transferencias − alícuota del corte. <b>Diferencia</b> = debió quedar − real (falta o sobra). El saldo real es el saldo con que la finca inicia la próxima semana.</p>
   <form id="cnForm" autocomplete="off" novalidate>
   <div class="card grid g4">
    <label>Lugar<select id="cnFinca" required></select></label>
@@ -208,7 +208,7 @@
  <!-- ALÍCUOTAS: CONSOLIDADO -->
  <section id="v-consolidado" class="hide">
   <div class="row between"><h1 style="margin:0">Consolidado de saldos</h1><span class="row"><button class="btn sm" id="xCsv">Excel (CSV)</button><button class="btn sm" id="xPrint">Imprimir</button></span></div>
-  <div class="card grid g4" style="margin-top:12px"><label>Semana<select id="xSem"></select></label><label>Ver<select id="xVer"><option value="dia">Saldo por día y finca</option><option value="sem">Solo consolidado semanal</option></select></label></div>
+  <div class="card grid g4" style="margin-top:12px"><label>Semana<select id="xSem"></select></label><label>Ver<select id="xVer"><option value="dia">Saldo por día y finca</option><option value="sem">Solo consolidado semanal</option><option value="cuadre">Saldos para cuadre exportadora</option></select></label><label id="xFinL" class="hide">Finca<select id="xFin"></select></label></div>
   <div id="xBody"></div>
  </section>
 
@@ -266,5 +266,6 @@
 <div class="toast" id="toast"></div>
 <script src="alicuotas-data.js"></script>
 <script src="guias.js"></script>
+<div id="printBox"></div>
 </body>
 </html>
