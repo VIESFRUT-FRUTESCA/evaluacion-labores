@@ -54,10 +54,19 @@ let gcfg={tv:3,tipos:MARCAS.slice(),destinos:PUERTOS.slice(),exportadores:['COME
 const D={guias:[],palmar:[],cortes:[],conteos:[],transf:[]};
 let me=null,draft=null,pDraft=null,kDraft=null;
 const saveCfg=()=>DB.put('kv',cfg,'cfg');
-/* Las 9 fincas de Viesfrut (Frutesca es la de San Juan 2); se suman las que se creen en Evaluación de labores. */
-const FINCAS_BASE=['Finca Paulita','Fruta De Pan','Frutesca','Hacienda Porvenir','Hda San Juan 2','Hda San Juan 3','Maria Auxiliadora','Previsora 1-2','Previsora 3'];
-const fincasAll=()=>[...new Set(FINCAS_BASE.concat(Object.keys(cfg.fincas||{})))].sort(nat);
-const myFincas=()=>{const a=fincasAll();return me&&!me.super&&(me.fincas||[]).length?a.filter(f=>me.fincas.includes(f)):a};
+/* Las 8 haciendas de Viesfrut; se suman las que se creen en Evaluación de labores.
+   «Frutesca» no es otra hacienda: es Hda San Juan 2 (la compañía Frutesca S.A.). Todo lo que diga Frutesca se cuenta en San Juan 2. */
+const FINCAS_BASE=['Finca Paulita','Fruta De Pan','Hacienda Porvenir','Hda San Juan 2','Hda San Juan 3','Maria Auxiliadora','Previsora 1-2','Previsora 3'];
+const ALIAS_FINCA={'Frutesca':'Hda San Juan 2'};
+const finN=f=>ALIAS_FINCA[f]||f;
+const fincasAll=()=>[...new Set(FINCAS_BASE.concat(Object.keys(cfg.fincas||{})).map(finN))].sort(nat);
+const myFincas=()=>{const a=fincasAll();const mf=(me&&me.fincas||[]).map(finN);return me&&!me.super&&mf.length?a.filter(f=>mf.includes(f)):a};
+/* Registros guardados antes con «Frutesca» pasan a Hda San Juan 2 (una sola vez, y se suben corregidos). */
+async function unirFrutesca(){for(const c of ['guias','palmar','cortes','conteos','transf'])for(const d of D[c]){let ch=false;
+ for(const k of ['finca','origen','destino'])if(ALIAS_FINCA[d[k]]){d[k]=finN(d[k]);ch=true}
+ for(const i of d.items||[])if(ALIAS_FINCA[i.finca]){i.finca=finN(i.finca);ch=true}
+ if(ch){d.u=Date.now();d.sync=0;await DB.put(COLS[c].store,d)}}
+ const lf=localStorage.getItem('ali_finca');if(ALIAS_FINCA[lf])localStorage.setItem('ali_finca',finN(lf))}
 
 /* ================= usuarios y permisos ================= */
 const findUser=u=>cfg.users.find(x=>String(x.usuario).trim().toLowerCase()===String(u).trim().toLowerCase());
@@ -141,7 +150,7 @@ async function pullCol(col){const C=COLS[col];cfg.cur=cfg.cur||{};if(cfg.gcur&&c
  const ents=res.entries.slice();while(res.has_more){res=await dbxRpc('files/list_folder/continue',{cursor:res.cursor});ents.push(...res.entries)}
  let n=0;for(const en of ents){if(en['.tag']!=='file'||!/\.json$/i.test(en.name))continue;const id=en.name.replace(/\.json$/i,'');const loc=D[col].find(x=>x.id===id);if(loc&&loc.rev===en.rev)continue;
   const rem=await (await dbxDown(en.path_lower)).json();let g;
-  if(loc&&!loc.sync){g=merge(loc,rem);g.sync=0}else g=Object.assign(rem,{sync:1});g.col=col;g.rev=en.rev;await DB.put(C.store,g);D[col]=D[col].filter(x=>x.id!==id).concat(g);n++}
+  if(loc&&!loc.sync){g=merge(loc,rem);g.sync=0}else g=Object.assign(rem,{sync:1});g.col=col;g.rev=en.rev;for(const k of ['finca','origen','destino'])if(ALIAS_FINCA[g[k]]){g[k]=finN(g[k]);g.sync=0}for(const i of g.items||[])if(ALIAS_FINCA[i.finca]){i.finca=finN(i.finca);g.sync=0}await DB.put(C.store,g);D[col]=D[col].filter(x=>x.id!==id).concat(g);n++}
  cfg.cur[col]=res.cursor;await saveCfg();return n}
 let syncT=null;const syncSoon=ms=>{clearTimeout(syncT);syncT=setTimeout(()=>syncNow(false),ms==null?2000:ms)};
 const pendAll=()=>Object.keys(COLS).reduce((s,c)=>s+D[c].filter(x=>!x.sync).length,0);
@@ -436,6 +445,7 @@ function cabecera(txt){const c={},T=norm(txt);
  if(!c.fecha){const f=txt.match(/\b(\d{2})\/(\d{2})\/(20\d{2})\b/);if(f)c.fecha=`${f[3]}-${f[2]}-${f[1]}`;else if(c.fclave)c.fecha=c.fclave}
  const STOP=new Set(['hacienda','finca','hda','hcda','de','la','el','los','las']);
  for(const fi of myFincas()){const t=norm(fi).split(/[^a-z0-9]+/).filter(w=>w&&!STOP.has(w));if(t.length&&t.every(w=>new RegExp('\\b'+w+'\\b').test(T))){c.finca=fi;break}}
+ if(!c.finca)for(const [a,f] of Object.entries(ALIAS_FINCA))if(T.includes(norm(a))&&myFincas().includes(f)){c.finca=f;break}
  for(const e of (gcfg.exportadores||[]))if(T.includes(norm(e))){c.exp=e;break}
  if(!pDraft.num&&c.num)pDraft.num=c.num;if(c.fecha&&(!pDraft.num||pDraft.num===c.num))pDraft.fecha=c.fecha;if(c.finca)pDraft.finca=c.finca;if(c.exp)pDraft.exp=c.exp;return c}
 const cabTxt=c=>[c.num&&'N° '+c.num,c.fecha&&fdl(c.fecha),c.finca,c.exp].filter(Boolean).join(' · ');
@@ -626,7 +636,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 setInterval(()=>{if(me&&!DBX.busy)syncNow(false)},60000);
 
 (async()=>{const c=await DB.get('kv','cfg');if(c)cfg=Object.assign(cfg,c);const gc=await DB.get('kv','gcfg');if(gc)gcfg=Object.assign(gcfg,gc);migrate();
- D.guias=(await DB.all('guias')).map(g=>Object.assign(g,{col:'guias'}));const docs=await DB.all('docs');D.palmar=docs.filter(d=>d.col==='palmar');D.cortes=docs.filter(d=>d.col==='cortes');D.conteos=docs.filter(d=>d.col==='conteos');D.transf=docs.filter(d=>d.col==='transf');
+ D.guias=(await DB.all('guias')).map(g=>Object.assign(g,{col:'guias'}));const docs=await DB.all('docs');D.palmar=docs.filter(d=>d.col==='palmar');D.cortes=docs.filter(d=>d.col==='cortes');D.conteos=docs.filter(d=>d.col==='conteos');D.transf=docs.filter(d=>d.col==='transf');await unirFrutesca();
  draft=await DB.get('kv','draft')||newDraft();pDraft=await DB.get('kv','pdraft')||newPal();kDraft=await DB.get('kv','kdraft')||newCorte();cnDraft=await DB.get('kv','cndraft')||newConteo();tDraft=await DB.get('kv','tdraft')||newTransf();
  if(!cfg.users.length||!dbxOn())await bootEval();
  draftToForm();instUI();syncUI();
