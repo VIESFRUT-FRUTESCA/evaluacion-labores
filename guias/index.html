@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2d6420">
+<title>Viesfrut · Guías de despacho</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Guías">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="../app.css">
+<link rel="stylesheet" href="guias.css">
+</head>
+<body>
+<header class="mbar"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Guías de despacho</small></span><i class="mdot" id="mDot" title="Estado de conexión"></i></header>
+<button class="ubtn" id="uBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Mi cuenta"><span id="uIni"></span></button>
+<div class="umenu hide" id="uMenu" role="menu">
+ <div class="uhead"><b id="uName"></b><span id="uRole"></span></div>
+ <button type="button" id="bSync" role="menuitem">Actualizar datos</button>
+ <a href="../" role="menuitem">Evaluación de labores</a>
+ <button type="button" class="bInstall hide" role="menuitem">Instalar en el teléfono</button>
+ <button type="button" id="bLogout2" class="ulogout" role="menuitem">Cerrar sesión</button>
+</div>
+<div class="shell">
+ <aside class="side" id="side">
+  <div class="brand"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Guías de despacho</small></span></div>
+  <nav id="nav">
+   <a href="#cargue" data-p="despachos"><svg viewBox="0 0 24 24"><path d="M2 6h12v9H2zm12 3h4l4 4v2h-8zM6 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm12 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>Cargue</a>
+   <a href="#pendientes" data-p="*"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6zm8 1v5h5M9 12h8v2H9zm0 4h5v2H9z"/></svg>Guías<i class="badge hide" id="pBadge"></i></a>
+   <a href="#historial" data-p="*"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>Historial</a>
+   <a href="#ajustes" data-p="__super"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1-6h2l1 3 3-1 1 2-2 2 1 3h-2l-2 3-1-1-2 1-2-3H5l1-3-2-2 1-2 3 1z"/></svg>Ajustes</a>
+  </nav>
+  <a class="btn sm side-ev" href="../">Evaluación de labores</a>
+  <button class="btn sm bInstall hide" type="button">Instalar en el teléfono</button>
+  <div class="me" id="me"><b id="meName"></b><span id="meRole"></span><button class="btn sm" id="bLogout">Salir</button></div>
+  <div class="net" id="syncSide"><span class="dot"></span><span class="syncTxt">Sin conectar</span></div>
+ </aside>
+
+ <main id="main">
+ <!-- CARGUE -->
+ <section id="v-cargue" class="hide">
+  <h1>Cargue de cajas</h1>
+  <p class="sub syncTxt"></p>
+  <form id="cForm" autocomplete="off" novalidate>
+  <div class="card">
+   <div class="grid g3">
+    <label>Destino<input id="cDest" list="destList" placeholder="Finca o lugar" required></label>
+    <label>Fecha<input id="cFecha" type="date" required></label>
+    <div><span class="lbl">Vehículo</span><div class="seg" id="cVeh"><button type="button" data-v="camion" class="sel">Camión</button><button type="button" data-v="contenedor">Contenedor</button></div></div>
+   </div>
+  </div>
+  <div class="card">
+   <h3>Cajas</h3>
+   <div id="cItems"></div>
+   <div class="row between"><button type="button" class="btn sm" id="cAddItem">+ Otro tipo de caja</button><b id="cTotal" class="tot"></b></div>
+  </div>
+  <div class="card">
+   <div class="grid g3">
+    <label>Nombre del chofer<input id="cChofer" required autocapitalize="words"></label>
+    <label id="cPlacaL">Placa del camión<input id="cPlaca" required autocapitalize="characters"></label>
+    <label id="cContW" class="hide">N° de contenedor<input id="cCont" autocapitalize="characters" placeholder="ABCU 123456-7"></label>
+   </div>
+   <label style="margin-top:12px">Observaciones<textarea id="cObs" rows="2"></textarea></label>
+  </div>
+  <div class="card">
+   <div class="row between" style="margin:0"><h3 style="margin:0">Fotos del cargue</h3><span class="mini" id="cFotoN">0 fotos</span></div>
+   <div class="row" style="margin-top:10px">
+    <label class="btn pri file"><svg viewBox="0 0 24 24" class="ic"><path d="M9 3h6l2 3h4v14H3V6h4zm3 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>Tomar foto<input type="file" id="cCam" accept="image/*" capture="environment"></label>
+    <label class="btn file">Galería<input type="file" id="cGal" accept="image/*" multiple></label>
+   </div>
+   <div class="thumbs" id="cThumbs"></div>
+  </div>
+  <p class="lerr" id="cErr"></p>
+  <div class="row end">
+   <button type="button" class="btn" id="cClear">Limpiar</button>
+   <button type="submit" class="btn pri big" id="cSend"><svg viewBox="0 0 24 24" class="ic"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5 13.6c-.2.6-1.2 1.2-1.7 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.6-.3.4c.1.2.6 1 1.3 1.6.9.8 1.6 1 1.8 1.1.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.6-.1l1.9.9c.2.1.4.2.4.3.1.1.1.6-.1 1.2z"/></svg>Guardar y enviar</button>
+  </div>
+  </form>
+ </section>
+
+ <!-- GUÍAS POR HACER -->
+ <section id="v-pendientes" class="hide">
+  <div class="row between"><h1 style="margin:0">Guías por hacer</h1><span class="mini syncTxt"></span></div>
+  <div class="glist" id="pList"></div>
+ </section>
+
+ <!-- HISTORIAL -->
+ <section id="v-historial" class="hide">
+  <h1>Historial</h1>
+  <div class="card grid g5">
+   <label>Desde<input type="date" id="hDesde"></label>
+   <label>Hasta<input type="date" id="hHasta"></label>
+   <label>Destino<select id="hDest"></select></label>
+   <label>Estado<select id="hEst"><option value="">Todos</option><option value="pendiente">Guía por hacer</option><option value="cerrada">Guía hecha</option><option value="anulada">Anulado</option></select></label>
+   <label>Buscar<input id="hBus" placeholder="Placa, chofer, guía…"></label>
+  </div>
+  <div class="tiles" id="hTot"></div>
+  <div class="row between"><span class="mini" id="hCount"></span><button class="btn sm" id="hCsv">Descargar Excel (CSV)</button></div>
+  <div class="card tw"><table class="stack" id="hTable"></table></div>
+ </section>
+
+ <!-- AJUSTES -->
+ <section id="v-ajustes" class="hide">
+  <h1>Ajustes</h1>
+  <div class="card grid g2">
+   <label>Tipos de caja <span class="mini">(uno por línea)</span><textarea id="aTipos" rows="8"></textarea></label>
+   <label>Destinos <span class="mini">(uno por línea)</span><textarea id="aDest" rows="8"></textarea></label>
+  </div>
+  <div class="card"><label>Nombre del grupo de WhatsApp<input id="aGrupo" placeholder="Ej.: Despachos Viesfrut"></label><p class="mini">Se recuerda al momento de enviar.</p></div>
+  <div class="row end"><button class="btn pri" id="aSave">Guardar</button></div>
+  <p class="mini">Permisos: en la app de Evaluación de labores › Usuarios, marque «Guías: registrar cargues» o «Guías: hacer y cerrar guías».</p>
+ </section>
+ </main>
+</div>
+
+<datalist id="destList"></datalist>
+<datalist id="tipoList"></datalist>
+
+<!-- detalle de un despacho -->
+<dialog id="gdlg"><div id="gBody"></div></dialog>
+
+<!-- cuando el equipo no puede compartir directo -->
+<dialog id="shdlg"><h3>Enviar al grupo de WhatsApp</h3>
+ <p class="mini" id="shHint">Este equipo no comparte fotos directo. Copie el texto, descargue las fotos y péguelos en el grupo.</p>
+ <textarea id="shTxt" rows="9" readonly></textarea>
+ <div class="row end"><button class="btn" id="shClose">Cerrar</button><button class="btn" id="shCopy">Copiar texto</button><button class="btn" id="shFotos">Descargar fotos</button><a class="btn pri" id="shWa" target="_blank" rel="noopener">Abrir WhatsApp</a></div>
+</dialog>
+
+<dialog id="imgdlg" class="imgdlg"><img id="imgBig" alt=""><div class="row end"><button class="btn" id="imgClose">Cerrar</button></div></dialog>
+
+<dialog id="instdlg"><h3>Instalar la app en el teléfono</h3>
+ <p><b>Android (Chrome):</b> menú ⋮ › «Agregar a la pantalla principal» o «Instalar app».</p>
+ <p><b>iPhone (Safari):</b> botón Compartir › «Agregar a inicio».</p>
+ <div class="row end"><button class="btn pri" id="instClose">Entendido</button></div></dialog>
+
+<div class="login" id="login">
+ <form class="lcard" id="loginForm" autocomplete="on">
+  <div class="logo"><img src="../icon.svg" alt=""><span><b>Viesfrut</b><small>Guías de despacho</small></span></div>
+  <h1>Iniciar sesión</h1>
+  <p class="sub" id="lSub">Mismo usuario y contraseña de Evaluación de labores.</p>
+  <label>Usuario<input id="lUser" autocomplete="username" autocapitalize="none" required></label>
+  <label>Contraseña<input id="lPass" type="password" autocomplete="current-password" required></label>
+  <p class="lerr" id="lErr"></p>
+  <button class="btn pri big" id="lBtn">Entrar</button>
+  <button class="btn bInstall hide" type="button">Instalar en el teléfono</button>
+ </form>
+</div>
+<div class="toast" id="toast"></div>
+<script src="guias.js"></script>
+</body>
+</html>
