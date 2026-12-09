@@ -353,20 +353,53 @@ async function paraLeer(blob){const img=await loadImg(blob);const s=Math.max(1,M
 /* Dos pasadas: la normal (renglones de materiales) y una de texto suelto (recuadros de la cabecera: clave de acceso, N°, fecha). */
 async function textoFoto(blob){await loadJs('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
  const img=await paraLeer(blob);const w=await Tesseract.createWorker('spa',1,{logger:m=>{$('#pOcrMsg').textContent=m.status==='recognizing text'?`Leyendo… ${Math.round(m.progress*100)}%`:'Preparando lector…'}});
- try{const a=(await w.recognize(img)).data.text;await w.setParameters({tessedit_pageseg_mode:'11'});const b=(await w.recognize(img)).data.text;return{items:a,cab:a+'\n'+b}}finally{await w.terminate()}}
+ try{const r=(await w.recognize(img)).data;const a=r.text;const col=await columnaCant(w,img,r.lines||[]);
+  await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'11'});const b=(await w.recognize(img)).data.text;return{items:a,cab:a+'\n'+b,col}}finally{await w.terminate()}}
+/* Segunda lectura solo de la columna de cantidades (números, sin letras): la impresión suele ser tenue y desfasada del renglón.
+   Se ubica la columna con los números de dos decimales de los renglones de ítems (a la derecha o a la izquierda) y cada número leído
+   se asigna al renglón de ítem más cercano en altura. Devuelve {texto del renglón: cantidad}. */
+async function columnaCant(w,img,lines){const its=lines.filter(l=>itemDe(l.text.trim()));if(!its.length)return{};
+ const isQ=t=>/^\d{1,3}(?:[.,]\d{3})*[.,]\d{1,2}$/.test(t.replace(/[^\d.,]/g,''))&&/\d[.,]\d/.test(t);
+ const ws=its.map(l=>{const v=(l.words||[]).filter(x=>x.text.trim());const f=v[0],e=v[v.length-1];return f&&isQ(f.text)?{w:f,lado:'izq'}:e&&isQ(e.text)?{w:e,lado:'der'}:null}).filter(Boolean);
+ if(!ws.length)return{};const lado=ws.filter(x=>x.lado==='der').length>=ws.length/2?'der':'izq';const xs=ws.filter(x=>x.lado===lado).map(x=>x.w.bbox);
+ const med=a=>a.slice().sort((p,q)=>p-q)[Math.floor(a.length/2)];const ancho=med(xs.map(b=>b.x1-b.x0));
+ const left=Math.max(0,(lado==='der'?med(xs.map(b=>b.x0)):Math.min(...xs.map(b=>b.x0)))-ancho*.8),right=(lado==='der'?Math.max(...xs.map(b=>b.x1)):med(xs.map(b=>b.x1)))+ancho*.5;
+ const alto=med(its.map(l=>l.bbox.y1-l.bbox.y0)),top=Math.max(0,its[0].bbox.y0-alto),bot=its[its.length-1].bbox.y1+alto*.5;
+ await w.setParameters({tessedit_char_whitelist:'0123456789.,',tessedit_pageseg_mode:'6'});
+ const r=(await w.recognize(img,{rectangle:{left:Math.round(left),top:Math.round(top),width:Math.round(right-left),height:Math.round(bot-top)}})).data;
+ const out={},usado=new Set();
+ for(const l of r.lines||[]){const toks=l.text.trim().split(/\s+/).filter(t=>/[.,]\d{2}$/.test(t));if(!toks.length)continue;const t=lado==='der'?toks[toks.length-1]:toks[0];const v=pnum(t);if(!(v>0))continue;
+  const cy=(l.bbox.y0+l.bbox.y1)/2;let best=null,bd=1e9;for(const it of its){if(usado.has(it))continue;const d=Math.abs((it.bbox.y0+it.bbox.y1)/2-cy);if(d<bd){bd=d;best=it}}
+  if(best&&bd<alto*1.6){usado.add(best);out[best.text.trim()]=v}}
+ return out}
 function pnum(s){s=String(s).replace(/[^\d.,]/g,'');if(!/\d/.test(s))return NaN;const c=s.lastIndexOf(','),d=s.lastIndexOf('.');
  if(c>-1&&d>-1){const dec=c>d?',':'.',th=dec===','?'.':',';s=s.split(th).join('').replace(',','.')}
  else if(c>-1||d>-1){const sep=c>-1?',':'.';const p=s.split(sep);s=(p.length>2||p[p.length-1].length===3)?p.join(''):p.join('.')}return parseFloat(s)}
 const PAL_TOK=Object.fromEntries(Object.entries(ALI.palmar).map(([c,v])=>[c,norm(v.d).split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!/^\d+$/.test(w))]));
 const PAL_NUM=Object.fromEntries(Object.entries(ALI.palmar).map(([c,v])=>[c,new Set((v.d.match(/\d+(?:[.,]\d+)?/g)||[]).map(pnum))]));
-function parseGuia(text){const found={};
- for(const raw of text.split(/\n/)){const line=raw.replace(/(\d)[ .](?=\d{3,}\b)/g,'$1').trim();if(!line)continue;let code=null;
-  for(const m of line.match(/\d{12,16}/g)||[]){const c=m.length===14?m:m.length>14?m.slice(0,14):m.padStart(14,'0');if(ALI.palmar[c]){code=c;break}}
-  if(!code){const L=norm(line);let best=0;for(const [c,t] of Object.entries(PAL_TOK)){if(t.length<2)continue;const sc=t.filter(w=>L.includes(w)).length/t.length;if(sc>best){best=sc;code=c}}if(best<.75)code=null}
-  if(!code)continue;
-  const nums=(raw.match(/\d[\d.,]*/g)||[]).filter(t=>t.replace(/\D/g,'').length<8).map(pnum).filter(v=>v>0&&!PAL_NUM[code].has(v));
-  if(!nums.length)continue;const q=nums.filter(Number.isInteger).sort((a,b)=>b-a)[0]||Math.max(...nums);
-  const it=found[code]||(found[code]={k:ALI.palmar[code].k,code,d:ALI.palmar[code].d,q:0,f:ALI.palmar[code].f,ocr:true});it.q+=q}
+/* Un renglón de guía → ítem. 1) código de 14 dígitos + descripción (el lector suele equivocar 1 o 2 dígitos del código, así que se
+   comparan los últimos 7 dígitos y la descripción juntos); 2) cartón sin código Palmar (IncarPalm: TAPA = 1 juego; FONDO y PAD van con la tapa). */
+const tokOk=(w,L)=>L.includes(w)||(w.length>4&&w.endsWith('s')&&L.includes(w.slice(0,-1)));
+const ham=(a,b)=>{let d=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])d++;return d};
+function itemDe(line){const L=norm(line);const digs=(line.match(/\d[\d?]{6,}/g)||[]).map(x=>x.replace(/\D/g,'?'));let best=null,bs=0;
+ for(const [c,t] of Object.entries(PAL_TOK)){if(t.length<2)continue;let sc=t.filter(w=>tokOk(w,L)).length/t.length;
+  for(const d of digs){if(d.length>=14&&d.slice(-14)===c){sc+=1;break}const h=ham(d.slice(-7),c.slice(-7));if(d.length>=7&&h===0){sc+=.5;break}if(d.length>=7&&h===1){sc+=.25;break}}
+  if(sc>bs){bs=sc;best=c}}
+ if(best&&bs>=.75)return{k:ALI.palmar[best].k,code:best,d:ALI.palmar[best].d,f:ALI.palmar[best].f,nums:PAL_NUM[best]};
+ const cc=(line.match(/\bC\d{6}\b/)||[''])[0],d=line.replace(/^[\s\d.,]+/,'').replace(/[:]{2,}.*$/,'').trim().slice(0,70);
+ if(/\btapas?\b/.test(L))return{k:'TFP',code:cc,d,f:1,nums:new Set()};
+ if(/\b(fondos?|pad|cartulinas?)\b/.test(L))return{k:'TFP',code:cc,d,f:0,nums:new Set()};
+ return null}
+/* Cantidad del renglón: primero los números con dos decimales (816.00, 1,200.00); si no hay, el último número suelto.
+   No cuentan los números de la descripción (38 X 50, 100 ML, 62.5 GRS) ni los que van pegados a letras (22XU, C120693). */
+function cantDe(line,it){const toks=line.split(/\s+/).map(t=>t.replace(/^[^\d]+|[^\d]+$/g,'')).filter((t,i,a)=>/^\d[\d.,]*$/.test(t)&&t.replace(/\D/g,'').length<8);
+ const orig=line.split(/\s+/);const solos=toks.filter(t=>orig.some(o=>o.replace(/^[(«<=:;,]+|[),:;«<=,]+$/g,'')===t));
+ const vals=solos.map(t=>({t,v:pnum(t)})).filter(x=>x.v>0&&!it.nums.has(x.v));
+ const dec=vals.filter(x=>/[.,]\d{2}$/.test(x.t)&&!/[.,]\d{3}$/.test(x.t));return dec.length?dec[0].v:vals.length?vals[vals.length-1].v:''}
+function parseGuia(text,col){const found={};col=col||{};
+ for(const raw of text.split(/\n/)){const line=raw.trim();if(line.length<6)continue;const it=itemDe(line);if(!it)continue;
+  const q=col[line]!=null?col[line]:cantDe(line,it);const key=it.code||it.d;const row=found[key]||(found[key]={k:it.k,code:it.code,d:it.d,q:'',f:it.f,ocr:true});
+  if(q!=='')row.q=(+row.q||0)+q}
  return Object.values(found)}
 /* Datos de cabecera de una guía de remisión (formato SRI): N° 001302-000003129, fecha dd/mm/aaaa, finca y exportadora si aparecen. */
 function cabecera(txt){const c={},T=norm(txt);
@@ -381,10 +414,10 @@ function cabecera(txt){const c={},T=norm(txt);
 const cabTxt=c=>[c.num&&'N° '+c.num,c.fecha&&fdl(c.fecha),c.finca,c.exp].filter(Boolean).join(' · ');
 async function leerGuia(){if(!pFotos.length){toast('Primero tome la foto de la guía');return}if(!navigator.onLine){toast('La lectura necesita internet la primera vez');}
  $('#pLeer').disabled=true;let txt='';
- let cabT='';
- try{for(const f of pFotos){if(f.type==='application/pdf'){const t=await textoPdf(f.blob);txt+=t+'\n';cabT+=t+'\n'}else{const t=await textoFoto(f.blob);txt+=t.items+'\n';cabT+=t.cab+'\n'}}
-  const rows=parseGuia(txt);const cab=cabecera(cabT);const msg=cabTxt(cab);if(!rows.length){palForm();$('#pOcrMsg').textContent=(msg?msg+' · ':'')+'No se reconocieron materiales: ingréselos a mano.';return}
-  const keep=pDraft.items.filter(i=>!i.ocr);pDraft.items=keep.concat(rows);await savePal();palForm();$('#pOcrMsg').textContent=`${msg?msg+' · ':''}${rows.length} materiales leídos · revise las cantidades`}
+ let cabT='';const col={};
+ try{for(const f of pFotos){if(f.type==='application/pdf'){const t=await textoPdf(f.blob);txt+=t+'\n';cabT+=t+'\n'}else{const t=await textoFoto(f.blob);txt+=t.items+'\n';cabT+=t.cab+'\n';Object.assign(col,t.col)}}
+  const rows=parseGuia(txt,col);const cab=cabecera(cabT);const msg=cabTxt(cab);if(!rows.length){palForm();$('#pOcrMsg').textContent=(msg?msg+' · ':'')+'No se reconocieron materiales: ingréselos a mano.';return}
+  const keep=pDraft.items.filter(i=>!i.ocr);pDraft.items=keep.concat(rows);await savePal();palForm();const sinQ=rows.filter(r=>r.q==='').length;$('#pOcrMsg').textContent=`${msg?msg+' · ':''}${rows.length} materiales leídos${sinQ?` · ${sinQ} sin cantidad`:''} · revise`}
  catch(e){console.warn(e);$('#pOcrMsg').textContent='No se pudo leer: '+(e.message||'error')}
  finally{$('#pLeer').disabled=false}}
 
