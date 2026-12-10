@@ -724,11 +724,11 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;instUI()}
 document.addEventListener('click',async e=>{if(!e.target.closest('.bInstall'))return;e.preventDefault();if(instEv){instEv.prompt();instEv=null;return}$('#instdlg').showModal()});
 $('#instClose').onclick=()=>$('#instdlg').close();
 
-/* ================= navegación: Despachos (Cargue, Guías, Historial) · Alícuotas (Guía, Corte, Saldos, Consolidado) · Ajustes ================= */
+/* ================= navegación: Alícuotas primero, luego Despachos (Cargue, Guías, Historial) · Alícuotas (Guía, Corte, Saldos, Consolidado) · Ajustes ================= */
 const VIEWS={cargue:['desp','despachos'],pendientes:['desp','desp*'],historial:['desp','desp*'],palmar:['ali','alicuotas'],corte:['ali','alicuotas'],transf:['ali','alicuotas'],saldos:['ali','alicuotas'],consolidado:['ali','__super'],ajustes:['cfg','__super']};
 const firstOf=g=>{const ks=Object.keys(VIEWS).filter(k=>VIEWS[k][0]===g&&can(VIEWS[k][1]));if(g==='desp'&&ks.includes('pendientes')&&!can('despachos'))return 'pendientes';return ks[0]};
 function badge(){const n=D.guias.filter(g=>g.estado==='pendiente').length;document.querySelectorAll('.pbadge,#pBadge').forEach(b=>{b.textContent=n;b.classList.toggle('hide',!n)});document.title=(n?`(${n}) `:'')+'Viesfrut · Despachos y alícuotas'}
-function route(){if(!me)return;let v=location.hash.slice(1);if(v==='conteo'){location.replace('#corte');return}if(!VIEWS[v]||!can(VIEWS[v][1]))v=firstOf('desp')||firstOf('ali')||firstOf('cfg');if(!v)return;const g=VIEWS[v][0];
+function route(){if(!me)return;let v=location.hash.slice(1);if(v==='conteo'){location.replace('#corte');return}if(!VIEWS[v]||!can(VIEWS[v][1]))v=firstOf('ali')||firstOf('desp')||firstOf('cfg');if(!v)return;const g=VIEWS[v][0];
  Object.keys(VIEWS).forEach(k=>$('#v-'+k).classList.toggle('hide',k!==v));
  document.querySelectorAll('#nav a.grp').forEach(a=>a.classList.toggle('act',a.dataset.g===g));
  document.querySelectorAll('#nav .kids').forEach(k=>k.classList.toggle('open',k.dataset.g===g));
