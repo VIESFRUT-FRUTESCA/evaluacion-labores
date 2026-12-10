@@ -65,7 +65,9 @@ const myFincas=()=>{const a=fincasAll();const mf=(me&&me.fincas||[]).map(finN);r
 /* Cartón por separado, como viene en la guía y en la alícuota del corte: Tapas, Fondos y Pads/cartulinas. */
 const tipoCarton=t=>{t=norm(t);return /\btapas?\b/.test(t)?'TAP':/\bfondos?\b/.test(t)?'FON':/\b(pads?|cartulinas?)\b/.test(t)?'PAD':null};
 async function unirFrutesca(){for(const c of ['guias','palmar','cortes','conteos','transf'])for(const d of D[c]){let ch=false;
- for(const i of (c==='guias'?[]:d.items||[]))if(i.k==='TFP'){i.k=tipoCarton(i.d||'')||'TAP';i.f=1;ch=true}
+ for(const i of (c==='guias'?[]:d.items||[])){if(i.k==='TFP'){i.k=tipoCarton(i.d||'')||'TAP';i.f=1;ch=true}
+  if(!d.cv){const nk=(i.code&&ALI.palmar[i.code]&&ALI.palmar[i.code].k)||ALI.remap[i.k];if(nk&&nk!==i.k)i.k=nk}}
+ if(c!=='guias'&&!d.cv){d.cv=2;ch=true}
  for(const k of ['finca','origen','destino'])if(ALIAS_FINCA[d[k]]){d[k]=finN(d[k]);ch=true}
  for(const i of d.items||[])if(ALIAS_FINCA[i.finca]){i.finca=finN(i.finca);ch=true}
  if(ch){d.u=Date.now();d.sync=0;await DB.put(COLS[c].store,d)}}
@@ -135,7 +137,7 @@ const COLS={
  conteos:{store:'docs',dir:'/alicuotas/conteos',fdir:null},
  transf:{store:'docs',dir:'/alicuotas/transferencias',fdir:null}};
 const FNAME={carga:'Cargue',guia:'Guia',palmar:'Guia'};
-async function saveDoc(col,d){d.col=col;d.u=Date.now();d.sync=0;await DB.put(COLS[col].store,d);D[col]=D[col].filter(x=>x.id!==d.id).concat(d);syncSoon(400)}
+async function saveDoc(col,d){d.col=col;d.cv=d.cv||2;d.u=Date.now();d.sync=0;await DB.put(COLS[col].store,d);D[col]=D[col].filter(x=>x.id!==d.id).concat(d);syncSoon(400)}
 async function pushDoc(col,d){const C=COLS[col];const fs=(await DB.byG(d.id)).sort((a,b)=>a.t-b.t);const meta=[];const n={};
  for(const f of fs){n[f.k]=(n[f.k]||0)+1;if(!f.path&&C.fdir){const ext=f.type==='application/pdf'?'pdf':'jpg';const r=await dbxUp(`${C.fdir(d,f)}/${FNAME[f.k]||'Foto'} ${pad(n[f.k])}.${ext}`,f.blob);f.path=r.path_display||r.path_lower;await DB.put('fotos',f)}
   if(f.path)meta.push({id:f.id,k:f.k,t:f.t,type:f.type,path:f.path,usr:f.usr||''})}
@@ -357,7 +359,7 @@ const newPal=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca'
 const savePal=()=>DB.put('kv',pDraft,'pdraft');
 function palForm(){fillLists();$('#pTit').textContent=pDraft.editing?'Guía (editar)':'Guía de materiales';$('#pExp').value=pDraft.exp||'';$('#pFinca').value=pDraft.finca;$('#pFecha').value=pDraft.fecha;$('#pNum').value=pDraft.num;$('#pObs').value=pDraft.obs;$('#pErr').textContent='';$('#pOcrMsg').textContent='';
  $('#pDel').classList.toggle('hide',!(pDraft.editing&&me&&me.super));renderPItems();renderPThumbs()}
-const linOpts=k=>ALI.lineas.map(l=>`<option value="${esc(l.k)}" ${l.k===k?'selected':''}>${esc(l.d)}${l.cod&&l.cod!=='Ver marca'?' · '+esc(l.cod):''}</option>`).join('');
+const linOpts=k=>ALI.lineas.map(l=>`<option value="${esc(l.k)}" ${l.k===k?'selected':''}>${esc(l.d)}${l.cod&&l.cod!=='S/C'?' · '+esc(l.cod):''}</option>`).join('');
 function renderPItems(){const it=pDraft.items;
  $('#pItems').innerHTML='<thead><tr><th>Material</th><th>Ítem de la guía</th><th class="n">Cantidad</th><th class="n">En finca</th><th></th></tr></thead><tbody>'+(it.length?it.map((i,n)=>{const l=LIN[i.k]||{};const f=i.f==null?1:+i.f;
   return `<tr data-i="${n}"><td><select class="pk"><option value="">—</option>${linOpts(i.k)}</select></td><td><span class="ocr ${i.ocr?'warn':''}">${esc(i.code||'')} ${esc(i.d||'')}${i.ocr?' · revisar':''}</span></td><td class="n"><input class="q pq" type="number" inputmode="decimal" step="any" value="${esc(i.q)}"></td><td class="n">${f===0?'<span class="ocr">va con la tapa</span>':nq((+i.q||0)*f)+' '+esc(l.u||'')}</td><td><button type="button" class="btn sm px">×</button></td></tr>`}).join(''):'<tr><td colspan="5" class="mini">Tome la foto y toque «Leer valores», o agregue los materiales a mano.</td></tr>')+'</tbody>';
@@ -449,7 +451,7 @@ const PAL_TOKN=Object.fromEntries(Object.entries(ALI.palmar).map(([c,v])=>[c,nor
 const ham=(a,b)=>{let d=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])d++;return d};
 function itemDe(line){const L=norm(line),W=L.split(/[^a-z0-9]+/).filter(Boolean);const digs=(line.match(/\d[\d?]{6,}/g)||[]).map(x=>x.replace(/\D/g,'?'));let best=null,bs=0;
  const ct0=tipoCarton(L);
- for(const [c,t0] of Object.entries(PAL_TOK)){const carton=ct0&&ALI.palmar[c].k===ct0;if(ct0&&['TAP','FON','PAD'].includes(ALI.palmar[c].k)&&!carton)continue;
+ for(const [c,t0] of Object.entries(PAL_TOK)){const tp=ALI.palmar[c].t;const carton=ct0&&tp===ct0;if(ct0&&['TAP','FON','PAD'].includes(tp)&&!carton)continue;
   const t=carton?PAL_TOKN[c]:t0;if(t.length<2)continue;const hit=t.filter(w=>tokOk(w,L,W)).length;let sc=hit/t.length+.02*hit+(carton?.15:0);
   for(const d of digs){if(d.length>=14&&d.slice(-14)===c){sc+=1;break}const h=ham(d.slice(-7),c.slice(-7));if(d.length>=7&&h===0){sc+=.5;break}if(d.length>=7&&h===1){sc+=.25;break}}
   if(sc>bs){bs=sc;best=c}}
@@ -492,28 +494,43 @@ async function leerGuia(){if(!pFotos.length){toast('Primero tome la foto de la g
  finally{$('#pLeer').disabled=false}}
 
 /* ================= ALÍCUOTAS: corte ================= */
-const newCorte=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca')||myFincas()[0]||'',cont:0,marcas:[{m:'',c:''}],obs:''});
+const newCorte=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca')||myFincas()[0]||'',cont:0,exp:localStorage.getItem('ali_exp')||'',asig:'',marcas:[{m:'',c:''}],obs:''});
 const saveK=()=>DB.put('kv',kDraft,'kdraft');
-function corteForm(){fillLists();$('#kTit').textContent=kDraft.editing?'Corte (editar)':'Corte del día';$('#kFinca').value=kDraft.finca;$('#kFecha').value=kDraft.fecha;$('#kCont').value=kDraft.cont||0;$('#kObs').value=kDraft.obs||'';$('#kErr').textContent='';$('#kDel').classList.toggle('hide',!(kDraft.editing&&me&&me.super));renderK()}
+function corteForm(){fillLists();$('#kTit').textContent=kDraft.editing?'Corte (editar)':'Corte del día';$('#kFinca').value=kDraft.finca;$('#kFecha').value=kDraft.fecha;$('#kCont').value=kDraft.cont||0;$('#kExp').value=kDraft.exp||'';$('#kAsig').value=kDraft.asig||'';$('#kObs').value=kDraft.obs||'';$('#dlExp').innerHTML=[...new Set(D.cortes.map(k=>k.exp).concat(D.palmar.map(p=>p.exp)).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('');$('#kErr').textContent='';$('#kDel').classList.toggle('hide',!(kDraft.editing&&me&&me.super));renderK()}
 function renderK(){$('#kItems').innerHTML=kDraft.marcas.map((m,i)=>`<div class="item k" data-i="${i}"><label>Marca<select class="km">${opts(MARCAS.concat(m.m&&!MARCAS.includes(m.m)?[m.m]:[]),m.m,'Elija…')}</select></label><label>Cajas<input class="kc" type="number" inputmode="numeric" min="1" value="${esc(m.c)}"></label><button type="button" class="x ${kDraft.marcas.length<2?'hide':''}" aria-label="Quitar">×</button></div>`).join('');kAli()}
 function kAli(){const t=kDraft.marcas.reduce((s,m)=>s+(+m.c||0),0);$('#kTotal').textContent=t?`Total ${nf(t)} cajas`:'';const a=aliOf(kDraft);const L=lineasCon(a);
  $('#kAli').innerHTML=L.length?'<thead><tr><th>Material</th><th>Código</th><th class="n">Alícuota</th><th class="n">A entregar</th></tr></thead><tbody>'+L.map(l=>`<tr><td>${esc(l.d)}</td><td>${esc(l.cod)}</td><td class="n">${nq(a[l.k])}</td><td class="n"><b>${nf(Math.ceil(a[l.k]-1e-9))}</b> ${esc(l.u)}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="mini">Elija marca y cajas.</td></tr></tbody>'}
 $('#kItems').oninput=$('#kItems').onchange=e=>{const r=e.target.closest('.item');if(!r)return;const m=kDraft.marcas[+r.dataset.i];m.m=r.querySelector('.km').value;m.c=r.querySelector('.kc').value;saveK();kAli()};
 $('#kItems').onclick=e=>{const x=e.target.closest('.x');if(!x)return;kDraft.marcas.splice(+x.closest('.item').dataset.i,1);saveK();renderK()};
 $('#kAdd').onclick=()=>{kDraft.marcas.push({m:'',c:''});saveK();renderK()};
-[['#kFinca','finca'],['#kFecha','fecha'],['#kCont','cont'],['#kObs','obs']].forEach(([s,k])=>$(s).addEventListener('input',e=>{kDraft[k]=e.target.value;saveK();if(k==='cont')kAli()}));
+[['#kFinca','finca'],['#kFecha','fecha'],['#kCont','cont'],['#kExp','exp'],['#kAsig','asig'],['#kObs','obs']].forEach(([s,k])=>$(s).addEventListener('input',e=>{kDraft[k]=e.target.value;saveK();if(k==='cont')kAli();if(k==='finca'||k==='fecha')cnSigueCorte()}));
+/* El conteo de abajo sigue a la finca y fecha del corte (mientras no se haya empezado a contar). */
+function cnSigueCorte(){if(cnDraft.editing||cnDraft.items.some(i=>i.q!==''&&i.q!=null))return;cnDraft.finca=kDraft.finca;cnDraft.fecha=kDraft.fecha;cnDraft.auto=true;cnDraft.items=[];saveCn();cnForm()}
 $('#kNew').onclick=async()=>{kDraft=newCorte();await saveK();corteForm()};
 $('#kForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#kErr').textContent=m};const marcas=kDraft.marcas.filter(m=>m.m||+m.c).map(m=>({m:m.m,c:+m.c||0}));
  if(!kDraft.finca)return err('Elija la finca');if(!marcas.length||marcas.some(m=>!m.m||m.c<=0))return err('Elija la marca y las cajas de cada línea');
  const dup=D.cortes.find(k=>vivo(k)&&k.id!==kDraft.id&&k.finca===kDraft.finca&&k.fecha===kDraft.fecha);
  if(dup&&!e.submitter?.dataset.ok){e.submitter.dataset.ok=1;return err('Ya hay un corte de esta finca en esa fecha. Toque Guardar otra vez para agregar otro.')}
- const old=D.cortes.find(x=>x.id===kDraft.id);const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{id:kDraft.id,fecha:kDraft.fecha,finca:kDraft.finca,cont:+kDraft.cont||0,marcas,obs:String(kDraft.obs||'').trim()});
- if(old&&!me.super)return err('Solo el superusuario puede modificar un corte guardado');if(e.submitter)delete e.submitter.dataset.ok;if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);await saveDoc('cortes',d);kDraft=newCorte();await saveK();corteForm();corteList();toast('Corte guardado')};
+ const old=D.cortes.find(x=>x.id===kDraft.id);const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{id:kDraft.id,fecha:kDraft.fecha,finca:kDraft.finca,cont:+kDraft.cont||0,exp:String(kDraft.exp||'').trim(),asig:+kDraft.asig||0,marcas,obs:String(kDraft.obs||'').trim()});
+ if(old&&!me.super)return err('Solo el superusuario puede modificar un corte guardado');if(e.submitter)delete e.submitter.dataset.ok;if(old)d.edit={usr:me.nombre,t:Date.now()};localStorage.setItem('ali_finca',d.finca);if(d.exp)localStorage.setItem('ali_exp',d.exp);await saveDoc('cortes',d);kDraft=newCorte();await saveK();corteForm();corteList();
+ if(!cnDraft.editing){cnDraft=Object.assign(newConteo(),{finca:d.finca,fecha:d.fecha});await saveCn()}cnForm();cnList();guiaAlerta();
+ const sg=sinGuia().find(x=>x.f===d.finca);toast(sg&&sg.dif>0?`Corte guardado · faltan ${nf(sg.dif)} cajas por hacer guía en ${d.finca}`:'Corte guardado · ahora cuente el real en bodega');setTimeout(()=>$('#rb').scrollIntoView({behavior:'smooth'}),250)};
 $('#kDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.cortes.find(x=>x.id===kDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('cortes',d)}kDraft=newCorte();await saveK();corteForm();corteList();toast('Corte eliminado')});
 function corteList(){const L=D.cortes.filter(k=>vivo(k)&&myFincas().includes(k.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
- $('#kList').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Marcas</th><th class="n">Cajas</th><th>Registró</th></tr></thead><tbody>'+(L.map(k=>`<tr data-id="${esc(k.id)}"><td data-l="Fecha">${fdl(k.fecha)} · S${isoWeek(k.fecha)}</td><td data-l="Finca"><b>${esc(k.finca)}</b>${vivo(k)?'':' <span class="est anulada">Anulado</span>'}</td><td data-l="Marcas">${(k.marcas||[]).map(m=>`${esc(m.m)} <b>${nf(m.c)}</b>`).join('<br>')}</td><td data-l="Cajas" class="n">${nf((k.marcas||[]).reduce((s,m)=>s+m.c,0))}</td><td data-l="Registró">${esc(k.usr||'')}${k.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="mini">Sin cortes todavía</td></tr>')+'</tbody>'}
-$('#kList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.cortes.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(!me.super)return soloSuper();
- kDraft={id:d.id,fecha:d.fecha,finca:d.finca,cont:d.cont||0,marcas:JSON.parse(JSON.stringify(d.marcas||[])),obs:d.obs||'',editing:true};await saveK();corteForm();scrollTo({top:0,behavior:'smooth'})};
+ $('#kList').innerHTML='<thead><tr><th>Fecha</th><th>Finca</th><th>Marcas</th><th class="n">Cajas</th><th>Registró</th><th></th></tr></thead><tbody>'+(L.map(k=>`<tr data-id="${esc(k.id)}"><td data-l="Fecha">${fdl(k.fecha)} · S${isoWeek(k.fecha)}</td><td data-l="Finca"><b>${esc(k.finca)}</b>${vivo(k)?'':' <span class="est anulada">Anulado</span>'}</td><td data-l="Marcas">${(k.marcas||[]).map(m=>`${esc(m.m)} <b>${nf(m.c)}</b>`).join('<br>')}</td><td data-l="Cajas" class="n">${nf((k.marcas||[]).reduce((s,m)=>s+m.c,0))}</td><td data-l="Registró">${esc(k.usr||'')}${k.sync?'':' <span class="pill off">por subir</span>'}</td><td><button type="button" class="btn sm kprint">🖨 Reporte</button></td></tr>`).join('')||'<tr><td colspan="6" class="mini">Sin cortes todavía</td></tr>')+'</tbody>'}
+/* Todo debe ir con guía: cajas cortadas en cada finca contra cajas en guías de despacho (Cargue) desde su primer corte.
+   Solo avisa, no detiene nada: a veces quedan cajas hechas (caramelo) que salen en el despacho del día siguiente. */
+function sinGuia(){const out=[];for(const f of myFincas()){const ks=D.cortes.filter(k=>vivo(k)&&k.finca===f);if(!ks.length)continue;const f0=ks.map(k=>k.fecha).sort()[0];
+ const cort=ks.reduce((s,k)=>s+(k.marcas||[]).reduce((a,m)=>a+(+m.c||0),0),0);let desp=0,sinN=0;
+ for(const g of D.guias)if(g.estado!=='anulada'&&g.fecha>=f0)for(const i of g.items||[])if(finN(i.finca)===f){desp+=+i.cant||0;if(g.estado==='pendiente')sinN+=+i.cant||0}
+ out.push({f,f0,cort,desp,sinN,dif:cort-desp})}return out}
+function guiaAlerta(){const L=sinGuia();const fal=L.filter(x=>x.dif>0),sob=L.filter(x=>x.dif<0),pen=L.filter(x=>x.sinN>0);
+ $('#kGuiaAl').innerHTML=(fal.length?`<div class="alr"><b>⚠ Faltan cajas por hacer guía</b><br>${fal.map(x=>`${esc(x.f)}: <b class="n">${nf(x.dif)}</b> cajas <span class="mini">(cortadas ${nf(x.cort)} · en guías ${nf(x.desp)} desde ${fdl(x.f0)})</span>`).join('<br>')}<br><span class="mini">No detiene el trabajo: si son cajas de caramelo para el próximo despacho, se cuadran cuando salgan en la guía.</span></div>`:'')+
+  (sob.length?`<div class="alr"><b>Más cajas en guías que en cortes</b><br>${sob.map(x=>`${esc(x.f)}: ${nf(-x.dif)} cajas de más en guías (¿falta registrar un corte?)`).join('<br>')}</div>`:'')+
+  (pen.length?`<div class="alr ok">Cargues sin N° de guía todavía: ${pen.map(x=>`${esc(x.f)} ${nf(x.sinN)} cajas`).join(' · ')}</div>`:'')}
+$('#kList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.cortes.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;
+ if(e.target.closest('.kprint'))return imprimirReporte(d.finca,d.fecha);if(!me.super)return soloSuper();
+ kDraft={id:d.id,fecha:d.fecha,finca:d.finca,cont:d.cont||0,exp:d.exp||'',asig:d.asig||'',marcas:JSON.parse(JSON.stringify(d.marcas||[])),obs:d.obs||'',editing:true};await saveK();corteForm();scrollTo({top:0,behavior:'smooth'})};
 
 /* ================= ALÍCUOTAS: saldo real en bodega (conteo) ================= */
 /* Lo que la finca cuenta físicamente después del corte. Se compara con lo que dice el sistema y pasa a ser el saldo de ahí en adelante. */
@@ -521,7 +538,7 @@ let cnDraft=null;
 const newConteo=()=>({id:uid(),fecha:today(),finca:localStorage.getItem('ali_finca')||misUbic()[0]||'',items:[],obs:'',auto:true});
 const saveCn=()=>DB.put('kv',cnDraft,'cndraft');
 function cnPrefill(){if(cnDraft.editing||!cnDraft.auto||cnDraft.items.some(i=>i.q!==''&&i.q!=null))return;const det=detSaldo(cnDraft.finca,cnDraft.fecha,cnDraft.id);cnDraft.items=ALI.lineas.filter(l=>{const v=det[l.k];return v&&(v.desde||[v.ini,v.rec,v.tn,v.ali].some(x=>Math.abs(x)>1e-9))}).map(l=>({k:l.k,q:'',fix:true}))}
-function cnForm(){fillLists();if(cnDraft.finca&&!misUbic().includes(cnDraft.finca))cnDraft.finca=misUbic()[0]||'';$('#cnTit').textContent=cnDraft.editing?'Saldo real (editar)':'Saldo real en bodega';$('#cnFinca').value=cnDraft.finca;$('#cnFecha').value=cnDraft.fecha;$('#cnObs').value=cnDraft.obs||'';$('#cnErr').textContent='';
+function cnForm(){fillLists();if(cnDraft.finca&&!misUbic().includes(cnDraft.finca))cnDraft.finca=misUbic()[0]||'';$('#cnTit').textContent=cnDraft.editing?'Real en bodega (editar)':'Real en bodega';$('#cnFinca').value=cnDraft.finca;$('#cnFecha').value=cnDraft.fecha;$('#cnObs').value=cnDraft.obs||'';$('#cnErr').textContent='';
  $('#cnDel').classList.toggle('hide',!(cnDraft.editing&&me&&me.super));$('#cnPrint').classList.toggle('hide',!(cnLast&&D.conteos.some(x=>x.id===cnLast&&vivo(x))));cnPrefill();renderCn()}
 const Z={ini:0,rec:0,tn:0,ali:0,teo:0,desde:null};
 /* Diferencia = lo que según alícuota debió quedar − lo que hay de verdad en bodega. Positiva = falta material; negativa = sobra. */
@@ -532,7 +549,10 @@ function cnFilas(c,det,input){const it=c.items||[];return it.map((i,n)=>{const l
    `<td class="n">${has?difTxt(v.teo-(+i.q)):''}</td>${input?'<td><button type="button" class="btn sm cx">×</button></td>':''}</tr>`}).join('')}
 const cnHead=input=>`<thead><tr><th>Material</th><th class="n">Saldo inicial</th><th class="n">Recibido en guías</th><th class="n">Transf.</th><th class="n">Alícuota del corte</th><th class="n">Debió quedar</th><th class="n">Real en bodega</th><th class="n">Diferencia</th>${input?'<th></th>':''}</tr></thead>`;
 function renderCn(){const det=detSaldo(cnDraft.finca,cnDraft.fecha,cnDraft.id);
- $('#cnItems').innerHTML=cnHead(true)+'<tbody>'+(cnDraft.items.length?cnFilas(cnDraft,det,true):'<tr><td colspan="9" class="mini">Sin materiales en el sistema para este lugar. Agréguelos con «+ Material».</td></tr>')+'</tbody>'}
+ $('#cnItems').innerHTML=cnHead(true)+'<tbody>'+(cnDraft.items.length?cnFilas(cnDraft,det,true):'<tr><td colspan="9" class="mini">Sin materiales en el sistema para este lugar. Agréguelos con «+ Material».</td></tr>')+'</tbody>';rbGate()}
+/* «Real en bodega» se habilita cuando el corte de esa finca y fecha ya está guardado (la Bodega central no corta). */
+function rbGate(){const f=cnDraft.finca,ok=cnDraft.editing||f===BODEGA||D.cortes.some(k=>vivo(k)&&k.finca===f&&k.fecha===cnDraft.fecha);
+ $('#cnForm').classList.toggle('hide',!ok);$('#rbLock').classList.toggle('hide',ok);if(!ok)$('#rbLock').innerHTML=`🔒 Guarde primero el corte de <b>${esc(f||'la finca')}</b> del <b>${fdl(cnDraft.fecha)}</b> (arriba). Luego se habilita «Real en bodega».`}
 $('#cnItems').onchange=e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const i=cnDraft.items[+r.dataset.i];if(e.target.classList.contains('ck'))i.k=e.target.value;if(e.target.classList.contains('cq'))i.q=e.target.value;saveCn();renderCn()};
 $('#cnItems').onclick=e=>{const b=e.target.closest('.cx');if(!b)return;cnDraft.items.splice(+b.closest('tr').dataset.i,1);cnDraft.auto=false;saveCn();renderCn()};
 $('#cnAdd').onclick=()=>{cnDraft.items.push({k:'',q:''});cnDraft.auto=false;saveCn();renderCn();setTimeout(()=>$('#cnItems tbody tr:last-child select').focus(),30)};
@@ -543,22 +563,39 @@ $('#cnForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#cnErr').tex
  const old=D.conteos.find(x=>x.id===cnDraft.id);if(old&&!me.super)return err('Solo el superusuario puede modificar un conteo guardado');
  const det=detSaldo(cnDraft.finca,cnDraft.fecha,cnDraft.id);items.forEach(i=>{const v=det[i.k]||Z;i.teo=Math.round(v.teo*1000)/1000});
  const d=Object.assign(old||{t0:Date.now(),usr:me.nombre,usrId:me.id},{id:cnDraft.id,fecha:cnDraft.fecha,finca:cnDraft.finca,items,obs:String(cnDraft.obs||'').trim()});if(old)d.edit={usr:me.nombre,t:Date.now()};
- localStorage.setItem('ali_finca',d.finca);await saveDoc('conteos',d);cnLast=d.id;cnDraft=newConteo();await saveCn();cnForm();cnList();toast('Saldo real guardado · puede imprimirlo')};
+ localStorage.setItem('ali_finca',d.finca);await saveDoc('conteos',d);cnLast=d.id;cnDraft=newConteo();await saveCn();cnForm();cnList();toast('Real en bodega guardado · puede imprimir el reporte')};
 let cnLast=null;
-$('#cnPrint').onclick=()=>{const c=D.conteos.find(x=>x.id===cnLast);if(c)imprimirConteo(c)};
-/* Hoja para imprimir del saldo real guardado: lo recibido, la alícuota, lo que debió quedar, lo real y la diferencia. */
-function imprimirConteo(c){const det=detSaldo(c.finca,c.fecha,c.id);const rows=(c.items||[]).map(i=>({...i,fix:true}));const dif=rows.filter(i=>Math.abs((det[i.k]||Z).teo-(+i.q))>1e-6).length;
- $('#printBox').innerHTML=`<div class="ph"><img src="icon.svg" alt=""><div><b>Viesfrut · Saldo real en bodega</b><br><span>${esc(c.finca)} · ${fdl(c.fecha)} · Semana ${isoWeek(c.fecha)}</span></div></div>`+
-  `<table class="mat">${cnHead(false)}<tbody>${cnFilas({items:rows},det,false)}</tbody></table>`+
-  `<p><b>${dif?dif+' material(es) con diferencia':'Todo cuadra con la alícuota'}</b>. Diferencia = debió quedar según alícuota − real en bodega (falta / sobra).</p>`+
-  `<p>El saldo real en bodega es el saldo con que la finca inicia la próxima semana.</p>`+(c.obs?`<p>Observaciones: ${esc(c.obs)}</p>`:'')+
-  `<div class="firmas"><div>Contó: <b>${esc(c.usr||'')}</b><br><br>Firma: ________________________</div><div>Revisó:<br><br>Firma: ________________________</div></div><p class="mini">Impreso ${fdl(today())} ${hhmm(Date.now())}${c.edit?` · modificado por ${esc(c.edit.usr)}`:''}</p>`;
- document.body.classList.add('prt');const fin=()=>{document.body.classList.remove('prt');removeEventListener('afterprint',fin)};addEventListener('afterprint',fin);setTimeout(()=>{print();setTimeout(fin,1500)},100)}
+$('#cnPrint').onclick=()=>{const c=D.conteos.find(x=>x.id===cnLast);if(c)imprimirReporte(c.finca,c.fecha)};
+/* Orden del formato en papel: cartón (tapa, fondo, pad) y etiquetas por marca, luego los materiales como en la hoja de la finca. */
+const ORD_PAPEL=['EMP094','EMP209','EMP059','EMP263','EMP076','EMP135','EMP181','EMP130','EMP129','EMP278','EMP131','EMP014','EMP107','EMP171','EMP017','EMP092','EMP049','EMP048','EMP036','EMP035','EMP052','EMP053','EMP050','EMP018','EMP213','EMP015','EMP142'];
+const RANK=(()=>{const r={};(ALI.cart||[]).forEach((c,bi)=>['TAP','FON','PAD','ETQ'].forEach((t,ti)=>{if(c[t])r[c[t]]=(t==='ETQ'?2000:1000)+bi*4+ti}));
+ r.TAP=1900;r.FON=1901;r.PAD=1902;r.ETQ=2900;ORD_PAPEL.forEach((k,i)=>{r[k]=3000+i});ALI.lineas.forEach((l,i)=>{if(r[l.k]==null)r[l.k]=4000+i});return r})();
+const enOrden=keys=>[...keys].sort((a,b)=>(RANK[a]??9e3)-(RANK[b]??9e3));
+const GRP=k=>{const v=RANK[k]??9e3;return v<2000?'Cartón: tapa · fondo · pad':v<3000?'Etiquetas':'Materiales y químicos'};
+function hojaImprimir(html){$('#printBox').innerHTML=html;document.body.classList.add('prt');const fin=()=>{document.body.classList.remove('prt');removeEventListener('afterprint',fin)};addEventListener('afterprint',fin);setTimeout(()=>{print();setTimeout(fin,1500)},100)}
+const cabRep=(tit,pares)=>`<div class="rep"><div class="ph"><img src="icon.svg" alt=""><div><b>VIESFRUT S.A.</b><br><span>Despachos y alícuotas</span></div></div><h2>${tit}</h2><div class="cab">${pares.map(([k,v])=>`<div>${k}: <b>${v}</b></div>`).join('')}</div>`;
+/* REPORTE DE CONSUMO DE MATERIAL DE EMPAQUE de una finca en una fecha: el corte (marcas, cajas) y el real en bodega de ese día. */
+function imprimirReporte(f,fecha){const ks=D.cortes.filter(k=>vivo(k)&&k.finca===f&&k.fecha===fecha);const cn=D.conteos.filter(c=>vivo(c)&&c.finca===f&&c.fecha===fecha).sort((a,b)=>(b.t0||0)-(a.t0||0))[0];
+ const det=detSaldo(f,fecha,cn&&cn.id);const real={};(cn&&cn.items||[]).forEach(i=>{real[i.k]=+i.q});
+ const mar={};ks.forEach(k=>(k.marcas||[]).forEach(m=>{mar[m.m]=(mar[m.m]||0)+(+m.c||0)}));const hech=Object.values(mar).reduce((a,b)=>a+b,0),asig=ks.reduce((s,k)=>s+(+k.asig||0),0);
+ const keys=enOrden(new Set(Object.keys(det).filter(k=>{const v=det[k];return [v.ini,v.rec,v.tn,v.ali].some(x=>Math.abs(x)>1e-9)||v.desde}).concat(Object.keys(real))));let g0='';
+ const rows=keys.map(k=>{const l=LIN[k]||{d:k,u:'',cod:k};const v=det[k]||Z;const r=real[k];const g=GRP(k);const gh=g!==g0?`<tr class="grp"><td colspan="10">${g}</td></tr>`:'';g0=g;
+  return gh+`<tr><td>${esc(l.cod&&l.cod!=='S/C'?l.cod:'')}</td><td>${esc(l.d)}</td><td>${esc(l.u)}</td><td class="n">${nq(v.ini)}</td><td class="n">${nq(v.rec)}</td><td class="n">${v.tn?nq(v.tn):''}</td><td class="n">${nq(v.ali)}</td><td class="n"><b>${nq(v.teo)}</b></td><td class="n"><b>${r!=null?nq(r):''}</b></td><td class="n">${r!=null?difTxt(v.teo-r):''}</td></tr>`}).join('');
+ hojaImprimir(cabRep('REPORTE DE CONSUMO DE MATERIAL DE EMPAQUE',[['Finca',esc(f)],['Exportador',esc([...new Set(ks.map(k=>k.exp).filter(Boolean))].join(', ')||'—')],['Semana',isoWeek(fecha)],['Fecha',fdl(fecha)],['Cajas asignadas',asig?nf(asig):'—'],['Cajas realizadas',nf(hech)],['Marca de caja',Object.entries(mar).map(([m,c])=>`${esc(m)} (${nf(c)})`).join(', ')||'—'],['Contenedores',nf(ks.reduce((s,k)=>s+(+k.cont||0),0))]])+
+  `<table><thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th class="n">Saldo inicial</th><th class="n">Recibido en guías</th><th class="n">Transf.</th><th class="n">Consumo (alícuota)</th><th class="n">Saldo (debió quedar)</th><th class="n">Real en bodega</th><th class="n">Diferencia</th></tr></thead><tbody>${rows||'<tr><td colspan="10">Sin movimientos</td></tr>'}</tbody></table>`+
+  `<p class="mini">Consumo = alícuota Palmar de las cajas cortadas. Saldo = saldo inicial + recibido en guías ± transferencias − consumo. Diferencia = saldo − real en bodega (falta / sobra). El real en bodega es el saldo inicial de la próxima semana.</p>`+((cn&&cn.obs)?`<p>Observaciones: ${esc(cn.obs)}</p>`:'')+
+  `<div class="firmas"><div>ELABORÓ (bodega): <b>${esc((cn||ks[0]||{}).usr||'')}</b><br><br>Firma: ________________________</div><div>REVISÓ:<br><br>Firma: ________________________</div></div><p class="mini">Impreso ${fdl(today())} ${hhmm(Date.now())}</p></div>`)}
+/* Hoja de transferencia entre fincas (mismo formato en papel: enviado / recibido, firmas envía / recibe). */
+function imprimirTransf(t){const rows=enOrden((t.items||[]).map(i=>i.k)).map(k=>{const i=t.items.find(x=>x.k===k);const l=LIN[k]||{d:k,u:'',cod:k};const rq=t.rec?(t.rec.items&&t.rec.items[k]!=null?t.rec.items[k]:i.q):null;
+  return `<tr><td>${esc(l.cod&&l.cod!=='S/C'?l.cod:'')}</td><td>${esc(l.d)}</td><td>${esc(l.u)}</td><td class="n"><b>${nq(i.q)}</b></td><td class="n">${rq!=null?nq(rq):''}</td></tr>`}).join('');
+ hojaImprimir(cabRep('TRANSFERENCIA DE MATERIAL DE EMPAQUE',[['Sale de',esc(t.origen)],['Va a',esc(t.destino)],['Semana',isoWeek(t.fecha)],['Fecha',fdl(t.fecha)]])+
+  `<table><thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th class="n">Enviado</th><th class="n">Recibido</th></tr></thead><tbody>${rows}</tbody></table>`+(t.obs?`<p>Observaciones: ${esc(t.obs)}</p>`:'')+
+  `<div class="firmas"><div>ENVÍA: <b>${esc(t.usr||'')}</b><br><br>Firma: ________________________</div><div>RECIBE: <b>${esc(t.rec?t.rec.usr:'')}</b>${t.rec?`<br><span class="mini">confirmado ${fdl(new Date(t.rec.t-new Date(t.rec.t).getTimezoneOffset()*6e4).toISOString().slice(0,10))} ${hhmm(t.rec.t)}</span>`:''}<br><br>Firma: ________________________</div></div><p class="mini">Impreso ${fdl(today())} ${hhmm(Date.now())}</p></div>`)}
 $('#cnDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.conteos.find(x=>x.id===cnDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('conteos',d)}cnDraft=newConteo();await saveCn();cnLast=null;cnForm();cnList();toast('Conteo eliminado')});
 function cnList(){const L=D.conteos.filter(c=>vivo(c)&&misUbic().includes(c.finca)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
  $('#cnList').innerHTML='<thead><tr><th>Fecha</th><th>Lugar</th><th>Diferencias (debió quedar − real)</th><th>Contó</th><th></th></tr></thead><tbody>'+(L.map(c=>{const det=detSaldo(c.finca,c.fecha,c.id);const df=(c.items||[]).map(i=>({l:LIN[i.k]||{d:i.k,u:''},d:(det[i.k]||Z).teo-(+i.q)})).filter(x=>Math.abs(x.d)>1e-6);
   return `<tr data-id="${esc(c.id)}"><td data-l="Fecha">${fdl(c.fecha)} · S${isoWeek(c.fecha)}</td><td data-l="Lugar"><b>${esc(c.finca)}</b><br><span class="mini">${(c.items||[]).length} materiales contados</span></td><td data-l="Diferencias">${df.length?df.slice(0,4).map(x=>`${esc(x.l.d)} <b class="${x.d>0?'tneg':'tsob'}">${x.d>0?'falta':'sobra'} ${nq(Math.abs(x.d))}</b> ${esc(x.l.u)}`).join('<br>')+(df.length>4?`<br><span class="mini">+${df.length-4} más</span>`:''):'<span class="tpos">Todo cuadra ✓</span>'}</td><td data-l="Contó">${esc(c.usr||'')}${c.sync?'':' <span class="pill off">por subir</span>'}</td><td><button type="button" class="btn sm cprint" title="Imprimir">🖨 Imprimir</button></td></tr>`}).join('')||'<tr><td colspan="5" class="mini">Sin conteos todavía</td></tr>')+'</tbody>'}
-$('#cnList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.conteos.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(e.target.closest('.cprint'))return imprimirConteo(d);if(!me.super)return soloSuper();
+$('#cnList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.conteos.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(e.target.closest('.cprint'))return imprimirReporte(d.finca,d.fecha);if(!me.super)return soloSuper();
  cnDraft={id:d.id,fecha:d.fecha,finca:d.finca,items:JSON.parse(JSON.stringify(d.items||[])).map(i=>({k:i.k,q:i.q,fix:true})),obs:d.obs||'',editing:true};await saveCn();cnForm();scrollTo({top:0,behavior:'smooth'})};
 
 /* ================= ALÍCUOTAS: transferencias ================= */
@@ -585,8 +622,9 @@ $('#tForm').onsubmit=async e=>{e.preventDefault();const err=m=>{$('#tErr').textC
  localStorage.setItem('ali_finca',d.origen);await saveDoc('transf',d);tDraft=newTransf();await saveT();tForm();tList();toast('Transferencia guardada')};
 $('#tDel').onclick=e=>sureBtn(e.currentTarget,'¿Eliminar? Toque otra vez',async()=>{if(!me.super)return soloSuper();const d=D.transf.find(x=>x.id===tDraft.id);if(d){d.estado='anulada';d.anulada={usr:me.nombre,t:Date.now()};await saveDoc('transf',d)}tDraft=newTransf();await saveT();tForm();tList();toast('Transferencia eliminada')});
 function tList(){const U=misUbic();const L=D.transf.filter(t=>vivo(t)&&(U.includes(t.origen)||U.includes(t.destino))).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.t0-a.t0).slice(0,40);
- $('#tList').innerHTML='<thead><tr><th>Fecha</th><th>De → A</th><th>Materiales</th><th>Registró</th></tr></thead><tbody>'+(L.map(t=>`<tr data-id="${esc(t.id)}"><td data-l="Fecha">${fdl(t.fecha)} · S${isoWeek(t.fecha)}</td><td data-l="De → A"><b>${esc(t.origen)}</b> → <b>${esc(t.destino)}</b></td><td data-l="Materiales">${(t.items||[]).map(i=>`${esc((LIN[i.k]||{}).d||i.k)} <b>${nq(i.q)}</b> ${esc((LIN[i.k]||{}).u||'')}`).join('<br>')}</td><td data-l="Registró">${esc(t.usr||'')}${t.sync?'':' <span class="pill off">por subir</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="mini">Sin transferencias todavía</td></tr>')+'</tbody>'}
-$('#tList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.transf.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(!me.super)return soloSuper();
+ $('#tList').innerHTML='<thead><tr><th>Fecha</th><th>De → A</th><th>Materiales</th><th>Registró</th><th>Recibido</th><th></th></tr></thead><tbody>'+(L.map(t=>`<tr data-id="${esc(t.id)}"><td data-l="Fecha">${fdl(t.fecha)} · S${isoWeek(t.fecha)}</td><td data-l="De → A"><b>${esc(t.origen)}</b> → <b>${esc(t.destino)}</b></td><td data-l="Materiales">${(t.items||[]).map(i=>`${esc((LIN[i.k]||{}).d||i.k)} <b>${nq(i.q)}</b> ${esc((LIN[i.k]||{}).u||'')}`).join('<br>')}</td><td data-l="Registró">${esc(t.usr||'')}${t.sync?'':' <span class="pill off">por subir</span>'}</td><td data-l="Recibido">${t.rec?`<span class="tpos">✓ ${esc(t.rec.usr)}</span>`:t.destino===DEVOL?'<span class="mini">Palmar</span>':U.includes(t.destino)?'<button type="button" class="btn sm trec">✓ Recibí</button>':'<span class="mini">por confirmar</span>'}</td><td><button type="button" class="btn sm tprint">🖨 Imprimir</button></td></tr>`).join('')||'<tr><td colspan="6" class="mini">Sin transferencias todavía</td></tr>')+'</tbody>'}
+$('#tList').onclick=async e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const d=D.transf.find(x=>x.id===tr.dataset.id);if(!d||!vivo(d))return;if(e.target.closest('.tprint'))return imprimirTransf(d);
+ if(e.target.closest('.trec')){if(d.rec)return;d.rec={usr:me.nombre,usrId:me.id,t:Date.now()};await saveDoc('transf',d);tList();return toast('Recibido confirmado')}if(!me.super)return soloSuper();
  tDraft={id:d.id,fecha:d.fecha,origen:d.origen,destino:d.destino,items:JSON.parse(JSON.stringify(d.items||[])),obs:d.obs||'',editing:true};await saveT();tForm();scrollTo({top:0,behavior:'smooth'})};
 
 /* ================= ALÍCUOTAS: saldos de una finca ================= */
@@ -687,10 +725,10 @@ document.addEventListener('click',async e=>{if(!e.target.closest('.bInstall'))re
 $('#instClose').onclick=()=>$('#instdlg').close();
 
 /* ================= navegación: Despachos (Cargue, Guías, Historial) · Alícuotas (Guía, Corte, Saldos, Consolidado) · Ajustes ================= */
-const VIEWS={cargue:['desp','despachos'],pendientes:['desp','desp*'],historial:['desp','desp*'],palmar:['ali','alicuotas'],corte:['ali','alicuotas'],conteo:['ali','alicuotas'],transf:['ali','alicuotas'],saldos:['ali','alicuotas'],consolidado:['ali','__super'],ajustes:['cfg','__super']};
+const VIEWS={cargue:['desp','despachos'],pendientes:['desp','desp*'],historial:['desp','desp*'],palmar:['ali','alicuotas'],corte:['ali','alicuotas'],transf:['ali','alicuotas'],saldos:['ali','alicuotas'],consolidado:['ali','__super'],ajustes:['cfg','__super']};
 const firstOf=g=>{const ks=Object.keys(VIEWS).filter(k=>VIEWS[k][0]===g&&can(VIEWS[k][1]));if(g==='desp'&&ks.includes('pendientes')&&!can('despachos'))return 'pendientes';return ks[0]};
 function badge(){const n=D.guias.filter(g=>g.estado==='pendiente').length;document.querySelectorAll('.pbadge,#pBadge').forEach(b=>{b.textContent=n;b.classList.toggle('hide',!n)});document.title=(n?`(${n}) `:'')+'Viesfrut · Despachos y alícuotas'}
-function route(){if(!me)return;let v=location.hash.slice(1);if(!VIEWS[v]||!can(VIEWS[v][1]))v=firstOf('desp')||firstOf('ali')||firstOf('cfg');if(!v)return;const g=VIEWS[v][0];
+function route(){if(!me)return;let v=location.hash.slice(1);if(v==='conteo'){location.replace('#corte');return}if(!VIEWS[v]||!can(VIEWS[v][1]))v=firstOf('desp')||firstOf('ali')||firstOf('cfg');if(!v)return;const g=VIEWS[v][0];
  Object.keys(VIEWS).forEach(k=>$('#v-'+k).classList.toggle('hide',k!==v));
  document.querySelectorAll('#nav a.grp').forEach(a=>a.classList.toggle('act',a.dataset.g===g));
  document.querySelectorAll('#nav .kids').forEach(k=>k.classList.toggle('open',k.dataset.g===g));
@@ -698,8 +736,8 @@ function route(){if(!me)return;let v=location.hash.slice(1);if(!VIEWS[v]||!can(V
  const kids=[...document.querySelectorAll(`#nav .kids[data-g="${g}"] a`)].filter(a=>!a.classList.contains('hide'));
  $('#subnav').innerHTML=kids.length>1?kids.map(a=>`<a href="${a.getAttribute('href')}" class="${a.getAttribute('href')==='#'+v?'act':''}">${esc(a.textContent)}${a.getAttribute('href')==='#pendientes'?'<i class="badge pbadge hide"></i>':''}</a>`).join(''):'';
  badge();
- ({cargue:renderCThumbs,pendientes,historial,palmar:()=>{palForm();palList()},corte:()=>{corteForm();corteList()},conteo:()=>{cnForm();cnList()},transf:()=>{tForm();tList()},saldos,consolidado,ajustes:fillLists}[v])()}
-function refresh(){badge();fillLists();const v=location.hash.slice(1);if(v==='pendientes')pendientes();if(v==='historial')historial();if(v==='palmar')palList();if(v==='corte')corteList();if(v==='conteo'){renderCn();cnList()}if(v==='transf'){renderT();tList()}if(v==='saldos')saldos();if(v==='consolidado')consolidado()}
+ ({cargue:renderCThumbs,pendientes,historial,palmar:()=>{palForm();palList()},corte:()=>{corteForm();corteList();cnForm();cnList();guiaAlerta()},transf:()=>{tForm();tList()},saldos,consolidado,ajustes:fillLists}[v])()}
+function refresh(){badge();fillLists();const v=location.hash.slice(1);if(v==='pendientes')pendientes();if(v==='historial')historial();if(v==='palmar')palList();if(v==='corte'){corteList();renderCn();cnList();guiaAlerta()}if(v==='transf'){renderT();tList()}if(v==='saldos')saldos();if(v==='consolidado')consolidado()}
 addEventListener('hashchange',route);
 addEventListener('online',()=>syncSoon(800));addEventListener('offline',()=>syncUI());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)syncSoon(500)});

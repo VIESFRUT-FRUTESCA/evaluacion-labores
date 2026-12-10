@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b5fa5">
+<meta name="theme-color" content="#2d6420">
 <title>Viesfrut · Despachos y alícuotas</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -31,7 +31,7 @@
    <a href="#cargue" data-g="desp" class="grp"><svg viewBox="0 0 24 24"><path d="M2 6h12v9H2zm12 3h4l4 4v2h-8zM6 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm12 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>Despachos<i class="badge hide" id="pBadge"></i></a>
    <div class="kids" data-g="desp"><a href="#cargue" data-p="despachos">Cargue</a><a href="#pendientes" data-p="desp*">Guías por hacer</a><a href="#historial" data-p="desp*">Historial</a></div>
    <a href="#palmar" data-g="ali" class="grp"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zm0 2.3L5.5 8 12 11.6 18.5 8zM5 9.7v6.1l6 3.4v-6.2zm14 0l-6 3.3v6.2l6-3.4z"/></svg>Alícuotas</a>
-   <div class="kids" data-g="ali"><a href="#palmar" data-p="alicuotas">Guía</a><a href="#corte" data-p="alicuotas">Corte</a><a href="#conteo" data-p="alicuotas">Saldo real</a><a href="#transf" data-p="alicuotas">Transferir</a><a href="#saldos" data-p="alicuotas">Saldos</a><a href="#consolidado" data-p="__super">Consolidado</a></div>
+   <div class="kids" data-g="ali"><a href="#palmar" data-p="alicuotas">Guía</a><a href="#corte" data-p="alicuotas">Corte y saldo real</a><a href="#transf" data-p="alicuotas">Transferir</a><a href="#saldos" data-p="alicuotas">Saldos</a><a href="#consolidado" data-p="__super">Consolidado</a></div>
    <a href="#ajustes" data-g="cfg" class="grp" data-p="__super"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1-6h2l1 3 3-1 1 2-2 2 1 3h-2l-2 3-1-1-2 1-2-3H5l1-3-2-2 1-2 3 1z"/></svg>Ajustes</a>
   </nav>
   <button class="btn sm bInstall hide" type="button">Instalar en el teléfono</button>
@@ -136,11 +136,14 @@
  <!-- ALÍCUOTAS: CORTE -->
  <section id="v-corte" class="hide">
   <div class="row between"><h1 style="margin:0" id="kTit">Corte del día</h1><button class="btn sm" id="kNew">+ Nuevo corte</button></div>
+  <div id="kGuiaAl"></div>
   <form id="kForm" autocomplete="off" novalidate>
   <div class="card grid g4">
    <label>Finca<select id="kFinca" required></select></label>
    <label>Fecha<input id="kFecha" type="date" required></label>
    <label>Contenedores<input id="kCont" type="number" inputmode="numeric" min="0" value="0"></label>
+   <label>Exportador<input id="kExp" list="dlExp" placeholder="Ej. Frutesca"></label>
+   <label>Cajas asignadas<input id="kAsig" type="number" inputmode="numeric" min="0" placeholder="según programa"></label>
   </div>
   <div class="card">
    <h3>Cajas por marca</h3>
@@ -152,25 +155,26 @@
   <p class="lerr" id="kErr"></p>
   <div class="row end"><button type="button" class="btn danger hide" id="kDel">Eliminar</button><button type="submit" class="btn pri big">Guardar corte</button></div>
   </form>
+
+  <!-- Real en bodega: se habilita cuando ya está guardado el corte de esa finca y fecha -->
+  <div id="rb" class="rb">
+   <div class="row between"><h2 style="margin:0" id="cnTit">Real en bodega</h2><span class="row"><button class="btn sm hide" id="cnPrint" type="button">🖨 Imprimir reporte</button><button class="btn sm" id="cnNew" type="button">+ Nuevo conteo</button></span></div>
+   <p class="mini">Terminado el corte, cuente lo que queda físicamente en la bodega y escríbalo en «Real en bodega». <b>Debió quedar</b> = saldo inicial + recibido en guías ± transferencias − alícuota del corte (lo que debió salir). <b>Diferencia</b> = debió quedar − real (falta o sobra). El saldo real es el saldo con que la finca inicia la próxima semana.</p>
+   <div class="card grid g4">
+    <label>Lugar<select id="cnFinca" required></select></label>
+    <label>Fecha<input id="cnFecha" type="date" required></label>
+   </div>
+   <div class="card mini hide" id="rbLock"></div>
+   <form id="cnForm" autocomplete="off" novalidate>
+   <div class="card tw"><table class="mat" id="cnItems"></table><div class="row"><button type="button" class="btn sm" id="cnAdd">+ Material</button></div></div>
+   <label>Observaciones<textarea id="cnObs" rows="2"></textarea></label>
+   <p class="lerr" id="cnErr"></p>
+   <div class="row end"><button type="button" class="btn danger hide" id="cnDel">Eliminar</button><button type="submit" class="btn pri big">Guardar real en bodega</button></div>
+   </form>
+  </div>
   <h3 style="margin-top:22px">Últimos cortes</h3>
   <div class="card tw"><table class="stack" id="kList"></table></div>
- </section>
-
- <!-- ALÍCUOTAS: SALDO REAL EN BODEGA -->
- <section id="v-conteo" class="hide">
-  <div class="row between"><h1 style="margin:0" id="cnTit">Saldo real en bodega</h1><span class="row"><button class="btn sm hide" id="cnPrint" type="button">🖨 Imprimir lo guardado</button><button class="btn sm" id="cnNew">+ Nuevo conteo</button></span></div>
-  <p class="mini">Terminado el corte, cuente lo que queda físicamente en la bodega y escríbalo en «Real en bodega». <b>Debió quedar</b> = saldo inicial + recibido en guías ± transferencias − alícuota del corte. <b>Diferencia</b> = debió quedar − real (falta o sobra). El saldo real es el saldo con que la finca inicia la próxima semana.</p>
-  <form id="cnForm" autocomplete="off" novalidate>
-  <div class="card grid g4">
-   <label>Lugar<select id="cnFinca" required></select></label>
-   <label>Fecha<input id="cnFecha" type="date" required></label>
-  </div>
-  <div class="card tw"><table class="mat" id="cnItems"></table><div class="row"><button type="button" class="btn sm" id="cnAdd">+ Material</button></div></div>
-  <label>Observaciones<textarea id="cnObs" rows="2"></textarea></label>
-  <p class="lerr" id="cnErr"></p>
-  <div class="row end"><button type="button" class="btn danger hide" id="cnDel">Eliminar</button><button type="submit" class="btn pri big">Guardar saldo real</button></div>
-  </form>
-  <h3 style="margin-top:22px">Últimos conteos</h3>
+  <h3 style="margin-top:22px">Últimos conteos de bodega</h3>
   <div class="card tw"><table class="stack" id="cnList"></table></div>
  </section>
 
@@ -266,6 +270,6 @@
 <div class="toast" id="toast"></div>
 <script src="alicuotas-data.js"></script>
 <script src="guias.js"></script>
-<div id="printBox"></div>
+<datalist id="dlExp"></datalist><div id="printBox"></div>
 </body>
 </html>
